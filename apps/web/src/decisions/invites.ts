@@ -24,3 +24,11 @@ export function inviteContextLine(args: {
   const right = args.seasonId ? `Season ${args.seasonId}` : "Season";
   return `${left} · ${right}`;
 }
+
+/** The inbox line for a full-season invite: league, then season name. */
+export function fullSeasonInviteContextLine(args: {
+  leagueName: string;
+  seasonName: string;
+}): string {
+  return `${args.leagueName} · ${args.seasonName}`;
+}

@@ -12,6 +12,8 @@ export function CircuitLeagueMembersSection(props: {
   canManage: boolean;
   acting: boolean;
   lockStatus: ApiResult | null;
+  /** Opens the invite modal; no button without it. */
+  onInvite?: () => void;
   onInitialize: () => void;
 }) {
   const { members, open, canManage, acting, lockStatus } = props;
@@ -44,6 +46,14 @@ export function CircuitLeagueMembersSection(props: {
           ))}
         </Stack>
       )}
+
+      {open && canManage && props.onInvite ? (
+        <Group>
+          <Button variant="outline" onClick={props.onInvite}>
+            Invite players
+          </Button>
+        </Group>
+      ) : null}
 
       {open && canManage ? (
         // Locking cannot be undone, so it sits apart from joining and leaving.

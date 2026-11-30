@@ -10,7 +10,7 @@ Between events you can change your roster with free agency and waiver claims, so
 
 ## Setting one up
 
-Where full awards seasons are available to your league, the commissioner starts one from Create season by choosing Full awards season. Players join the season from its page, and the commissioner locks it when everyone is in. The season shows a short summary of each area of settings, and each summary opens in a window with the detail:
+Where full awards seasons are available to your league, the commissioner starts one from Create season by choosing Full awards season. League members join the season from its page. The commissioner can also invite players with Invite players: by username, which sends the invite to their invites, or with a link that one person can use. Accepting an invite adds the player to the league if they are not in it yet. The commissioner locks the season when everyone is in, and any invites not yet accepted stop working. The season shows a short summary of each area of settings, and each summary opens in a window with the detail:
 
 - **Events.** Which events count, and how much each is worth. A group of ceremonies counts as one event, so it is turned on or off as a whole. An event's weight multiplies the points it awards.
 - **Scoring.** Points per nomination and per win. By default that is 1 for a nomination and 2 more for a win. Each category can also have its own weight.

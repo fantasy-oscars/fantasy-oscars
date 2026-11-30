@@ -20,6 +20,7 @@ import {
   type SettingsArea
 } from "@/decisions/fullSeasonSettings";
 import type { AreaSaveResult } from "@/orchestration/circuitLeague";
+import type { CircuitInvitesState } from "@/orchestration/circuitInvites";
 import { ConfirmProvider } from "@/notifications";
 import type { CircuitLeagueDetail } from "@/lib/types";
 import type { SeasonListItem } from "@/decisions/seasonList";
@@ -501,5 +502,133 @@ describe("Home active seasons", () => {
     expect(circuit.getAttribute("href")).toBe("/leagues/3/film-club/seasons/full/4");
     expect(within(circuit).getByText("Pre-draft")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Golden Reel 2027/ })).toBeTruthy();
+  });
+});
+
+describe("full season invites", () => {
+  function invitesState(
+    overrides: Partial<CircuitInvitesState> = {}
+  ): CircuitInvitesState {
+    return {
+      invites: [],
+      loading: false,
+      loadError: null,
+      working: false,
+      status: null,
+      newLink: null,
+      username: "",
+      searching: false,
+      matches: [],
+      label: "",
+      setLabel: vi.fn(),
+      changeUsername: vi.fn(),
+      pickUser: vi.fn(),
+      inviteUser: vi.fn(),
+      createLink: vi.fn(),
+      revoke: vi.fn(),
+      copyNewLink: vi.fn(),
+      reset: vi.fn(),
+      ...overrides
+    };
+  }
+
+  function renderWithInvites(
+    detail: CircuitLeagueDetail,
+    invites: { state: CircuitInvitesState; open: boolean }
+  ) {
+    const onOpen = vi.fn();
+    render(
+      <MantineProvider>
+        <ConfirmProvider>
+          <MemoryRouter>
+            <CircuitLeagueScreen
+              view={{
+                state: "ready",
+                detail,
+                settings: fullSeasonSettingsFrom(detail),
+                editable: circuitLeagueEditable(detail.circuit_league.status)
+              }}
+              acting={false}
+              memberStatus={null}
+              lockStatus={null}
+              onSaveArea={vi.fn()}
+              onJoin={vi.fn()}
+              onLeave={vi.fn()}
+              onInitialize={vi.fn()}
+              invites={{ ...invites, onOpen, onClose: vi.fn() }}
+            />
+          </MemoryRouter>
+        </ConfirmProvider>
+      </MantineProvider>
+    );
+    return { onOpen };
+  }
+
+  it("offers the commissioner Invite players while the season is open", () => {
+    const { onOpen } = renderWithInvites(circuitLeagueDetail(), {
+      state: invitesState(),
+      open: false
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Invite players" }));
+    expect(onOpen).toHaveBeenCalled();
+  });
+
+  it("hides it from players and once the season is locked", () => {
+    renderWithInvites(circuitLeagueDetail({ viewer: { can_manage: false } }), {
+      state: invitesState(),
+      open: false
+    });
+    expect(screen.queryByRole("button", { name: "Invite players" })).toBeNull();
+    cleanup();
+    renderWithInvites(circuitLeagueDetail({ status: "INITIALIZED" }), {
+      state: invitesState(),
+      open: false
+    });
+    expect(screen.queryByRole("button", { name: "Invite players" })).toBeNull();
+  });
+
+  it("invites by username or link, shows the new link and revokes pending invites", async () => {
+    const state = invitesState({
+      newLink: "http://localhost/invites/full-season/abc",
+      invites: [
+        {
+          id: 7,
+          circuit_league_id: 1,
+          kind: "USER_TARGETED",
+          status: "PENDING",
+          label: null,
+          username: "sam",
+          created_at: "2026-11-01T00:00:00Z"
+        },
+        {
+          id: 8,
+          circuit_league_id: 1,
+          kind: "PLACEHOLDER",
+          status: "PENDING",
+          label: "For Jo",
+          username: null,
+          created_at: "2026-11-01T00:00:00Z"
+        }
+      ]
+    });
+    renderWithInvites(circuitLeagueDetail(), { state, open: true });
+    const dialog = await screen.findByRole("dialog", { name: "Invite players" });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send invite" }));
+    expect(state.inviteUser).toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create link" }));
+    expect(state.createLink).toHaveBeenCalled();
+
+    const link = within(dialog).getByLabelText("New invite link") as HTMLInputElement;
+    expect(link.value).toBe("http://localhost/invites/full-season/abc");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Copy" }));
+    expect(state.copyNewLink).toHaveBeenCalled();
+
+    expect(within(dialog).getByText("sam")).toBeTruthy();
+    expect(within(dialog).getByText("For Jo")).toBeTruthy();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Revoke invite: For Jo" })
+    );
+    expect(state.revoke).toHaveBeenCalledWith(8);
   });
 });

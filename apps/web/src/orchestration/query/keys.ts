@@ -37,6 +37,8 @@ export const queryKeys = {
     all: ["circuitLeagues"] as const,
     detail: (circuitLeagueId: number) =>
       ["circuitLeagues", "detail", circuitLeagueId] as const,
+    invites: (circuitLeagueId: number) =>
+      ["circuitLeagues", "invites", circuitLeagueId] as const,
     /** A member's roster; `null` is the viewer's own. */
     roster: (circuitLeagueId: number, userId: number | null) =>
       ["circuitLeagues", "roster", circuitLeagueId, userId] as const,

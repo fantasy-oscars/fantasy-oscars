@@ -24,10 +24,12 @@ import {
   listCircuitEvents
 } from "../../data/repositories/circuitRepository.js";
 import {
+  createLeagueMember,
   getLeagueById,
   getLeagueMember,
   type LeagueRecord
 } from "../../data/repositories/leagueRepository.js";
+import { revokePendingCircuitInvites } from "../../data/repositories/circuitInviteRepository.js";
 import { resultsDateOf } from "../../domain/circuit.js";
 import {
   CIRCUIT_LEAGUE_DEFAULTS,
@@ -440,6 +442,31 @@ export async function joinCircuitLeague(pool: Pool, id: number, viewer: Viewer) 
   return getCircuitLeagueDetail(pool, id, viewer);
 }
 
+/**
+ * Admits the holder of a valid invite: makes them a league member if they are
+ * not one yet, then a member of the competition. Runs inside the caller's
+ * transaction and takes the same lock and guard as joining, so an invite can
+ * never be claimed after initialisation.
+ */
+export async function admitInvitedMember(
+  tx: DbClient,
+  circuitLeagueId: number,
+  userId: number
+): Promise<{ circuitLeague: CircuitLeagueRow; league: LeagueRecord; added: boolean }> {
+  const circuitLeague = await getCircuitLeagueById(tx, circuitLeagueId, {
+    forUpdate: true
+  });
+  if (!circuitLeague) throw NOT_FOUND();
+  const league = await getLeagueById(tx, circuitLeague.league_id);
+  if (!league) throw NOT_FOUND();
+  assertCircuitLeagueOpen(circuitLeague);
+  if (!(await getLeagueMember(tx, league.id, userId))) {
+    await createLeagueMember(tx, { league_id: league.id, user_id: userId });
+  }
+  const added = await insertCircuitLeagueMember(tx, circuitLeague.id, userId);
+  return { circuitLeague, league, added };
+}
+
 /** Leaves the competition; only before initialisation. */
 export async function leaveCircuitLeague(pool: Pool, id: number, viewer: Viewer) {
   await runInTransaction(pool, async (tx) => {
@@ -462,6 +489,8 @@ export async function initializeCircuitLeague(pool: Pool, id: number, viewer: Vi
       );
     }
     await markCircuitLeagueInitialized(tx, circuitLeague.id);
+    // Membership is closed, so outstanding invites can no longer be claimed.
+    await revokePendingCircuitInvites(tx, circuitLeague.id);
   });
   return getCircuitLeagueDetail(pool, id, viewer);
 }
