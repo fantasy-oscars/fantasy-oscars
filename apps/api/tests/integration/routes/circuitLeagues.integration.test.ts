@@ -46,6 +46,7 @@ type Detail = {
     weight: number;
     ceremonies: Array<{ id: number }>;
   }>;
+  waiver_windows: Array<{ starts_on: string; ends_on: string; resolves_on: string }>;
   categories: Array<{ id: number; weight: number; max_owned: number | null }>;
   members: Array<{ user_id: number }>;
   viewer: { is_member: boolean; can_manage: boolean };
@@ -404,6 +405,59 @@ describe("circuit leagues", () => {
         })
       ]);
       expect(enabled[0]!.ceremonies).toHaveLength(2);
+    });
+
+    it("carries the add/drop windows of the enabled events only", async () => {
+      const baftaCeremony = await addCeremonyToEvent(circuitId, baftaEvent, 1);
+      // Factory ceremonies carry default dates; only the two set below count.
+      await db.pool.query(`UPDATE ceremony SET nominations_on = NULL, starts_at = NULL`);
+      const dates: Array<[number, string, string]> = [
+        [guildCeremonies[0]!, "2027-01-05", "2027-01-20T20:00:00Z"],
+        [baftaCeremony, "2027-02-10", "2027-03-01T20:00:00Z"]
+      ];
+      for (const [ceremonyId, nominationsOn, startsAt] of dates) {
+        await db.pool.query(
+          `UPDATE ceremony SET nominations_on = $2::date, starts_at = $3 WHERE id = $1`,
+          [ceremonyId, nominationsOn, startsAt]
+        );
+      }
+      const id = await createId();
+      const starts = (detail: Detail) => detail.waiver_windows.map((w) => w.starts_on);
+
+      const all = await api.get(`/circuit-leagues/${id}`).set(auth(owner));
+      expect(all.status).toBe(200);
+      expect((all.body as Detail).waiver_windows).toEqual([
+        {
+          starts_on: "2027-01-05",
+          ends_on: "2027-01-07",
+          resolves_on: "2027-01-08",
+          scoring_days: ["2027-01-05"]
+        },
+        {
+          starts_on: "2027-01-20",
+          ends_on: "2027-01-22",
+          resolves_on: "2027-01-23",
+          scoring_days: ["2027-01-20"]
+        },
+        {
+          starts_on: "2027-02-10",
+          ends_on: "2027-02-12",
+          resolves_on: "2027-02-13",
+          scoring_days: ["2027-02-10"]
+        }
+      ]);
+
+      const guildOnly = await api
+        .put(`/circuit-leagues/${id}/events`)
+        .set(auth(owner))
+        .send({ events: [{ circuit_event_id: guildEvent }] });
+      expect(starts(guildOnly.body as Detail)).toEqual(["2027-01-05"]);
+
+      const none = await api
+        .put(`/circuit-leagues/${id}/events`)
+        .set(auth(owner))
+        .send({ events: [] });
+      expect((none.body as Detail).waiver_windows).toEqual([]);
     });
 
     it("saves any subset, including none", async () => {

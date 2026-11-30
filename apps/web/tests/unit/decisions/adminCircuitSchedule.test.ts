@@ -52,7 +52,12 @@ describe("Circuit schedule timeline", () => {
       "2027-02-28"
     ]);
     expect(days[0]!.windows).toEqual([
-      { startsOn: "2026-12-08", endsOn: "2026-12-10", resolvesOn: "2026-12-11" }
+      {
+        startsOn: "2026-12-08",
+        endsOn: "2026-12-10",
+        resolvesOn: "2026-12-11",
+        lengthDays: 3
+      }
     ]);
     expect(days[2]).toEqual({
       date: "2027-01-08",
@@ -64,8 +69,11 @@ describe("Circuit schedule timeline", () => {
           kind: "NOMINATION"
         }
       ],
-      windows: []
+      windows: [],
+      offset: 5,
+      gapBefore: null
     });
+    expect(days[3]).toMatchObject({ offset: 8, gapBefore: 51 });
     expect(days[3]!.windows).toEqual([]);
     expect(undated).toEqual([]);
   });

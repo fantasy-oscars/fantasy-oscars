@@ -77,6 +77,26 @@ export function circuitLeagueDetail(
         ]
       }
     ],
+    waiver_windows: [
+      {
+        starts_on: "2026-12-07",
+        ends_on: "2026-12-09",
+        resolves_on: "2026-12-10",
+        scoring_days: ["2026-12-07"]
+      },
+      {
+        starts_on: "2027-01-07",
+        ends_on: "2027-01-09",
+        resolves_on: "2027-01-10",
+        scoring_days: ["2027-01-07"]
+      },
+      {
+        starts_on: "2027-01-10",
+        ends_on: "2027-01-12",
+        resolves_on: "2027-01-13",
+        scoring_days: ["2027-01-10"]
+      }
+    ],
     categories: [
       {
         id: 20,

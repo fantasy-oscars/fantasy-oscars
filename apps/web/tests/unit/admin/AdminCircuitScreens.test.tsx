@@ -451,6 +451,48 @@ describe("<AdminCircuitDetailScreen />", () => {
     expect(within(panel).queryAllByRole("textbox")).toEqual([]);
   });
 
+  it("lays the schedule on one date scale and marks a long gap", () => {
+    renderDetail(
+      {
+        detail: {
+          ...DETAIL,
+          occasions: [
+            ...DETAIL.occasions,
+            {
+              ceremony_id: 7,
+              ceremony_code: null,
+              ceremony_name: "Golden Globes 2027",
+              circuit_event_id: 11,
+              event_code: "gg",
+              kind: "WIN",
+              date: "2027-01-17"
+            },
+            {
+              ceremony_id: 10,
+              ceremony_code: null,
+              ceremony_name: "BAFTA 2027",
+              circuit_event_id: 12,
+              event_code: "bafta",
+              kind: "WIN",
+              date: "2027-03-07"
+            }
+          ]
+        }
+      },
+      "schedule"
+    );
+    const panel = screen.getByRole("tabpanel");
+    const rows = within(panel).getAllByRole("listitem");
+    const dated = rows.filter((r) => r.classList.contains("schedule-timelineDay"));
+    expect(dated).toHaveLength(3);
+    // Jan 15 sits two days before Jan 17; Jan 17 is followed by a break.
+    expect(dated[0]!.style.getPropertyValue("--schedule-timeline-units")).toBe("2");
+    expect(dated[1]!.style.getPropertyValue("--schedule-timeline-units")).toBe("0");
+    const gap = rows.find((r) => r.classList.contains("schedule-timelineBreak"));
+    expect(gap).toHaveTextContent("49 days later");
+    expect(rows.indexOf(gap!)).toBe(rows.indexOf(dated[1]!) + 1);
+  });
+
   it("shows what is left to do and what each ceremony supplies, read-only", () => {
     const readiness: CircuitReadiness = {
       circuit: { id: 3, code: "c", name: "Awards Run", status: "ACTIVE" },
