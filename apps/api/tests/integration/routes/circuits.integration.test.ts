@@ -229,7 +229,11 @@ type Readiness = {
     categories_without_ceremony: Array<{ id: number }>;
     unmapped_edition_count: number;
     categories_without_icon: Array<{ id: number }>;
-    shared_icons: Array<{ icon_code: string; categories: Array<{ id: number }> }>;
+    shared_icons: Array<{
+      icon_code: string;
+      icon_variant: string;
+      categories: Array<{ id: number }>;
+    }>;
   };
   coverage: {
     ceremonies: Array<{
@@ -857,63 +861,73 @@ describe("circuit admin and public routes", () => {
       expect(detail.category_editions[0]!.circuit_category_id).toBeNull();
     });
 
-    it("sets a category's icon, refusing an unknown icon or one another category uses", async () => {
+    it("sets a category's icon, shared with another category or inverted, and refuses bad strings", async () => {
       const circuitId = await createCircuit();
       const picture = await addCategory(circuitId, (await template("FILM")).id);
       const acting = await addCategory(circuitId, (await template("PERFORMANCE")).id);
       await insertIcon(db.pool, { code: "theaters" });
+      const iconUrl = (categoryId: number) =>
+        `/admin/circuits/${circuitId}/categories/${categoryId}/icon`;
 
-      const set = await send<{ category: CategoryRow }>(
-        "put",
-        `/admin/circuits/${circuitId}/categories/${picture.id}/icon`,
-        { icon: "theaters" }
-      );
+      const set = await send<{ category: CategoryRow }>("put", iconUrl(picture.id), {
+        icon: "theaters"
+      });
       expect(set.status).toBe(200);
-      expect(set.json.category).toMatchObject({ id: picture.id, icon_code: "theaters" });
-      // Setting the icon a category already has is not a clash with itself.
-      expect(
-        (
-          await send(
-            "put",
-            `/admin/circuits/${circuitId}/categories/${picture.id}/icon`,
-            {
-              icon: "theaters"
-            }
-          )
-        ).status
-      ).toBe(200);
+      expect(set.json.category).toMatchObject({
+        id: picture.id,
+        icon_code: "theaters",
+        icon_variant: "default"
+      });
 
-      const taken = await send<ErrorBody>(
-        "put",
-        `/admin/circuits/${circuitId}/categories/${acting.id}/icon`,
-        { icon: "theaters" }
+      // Another category of the same Circuit may hold the same icon.
+      const shared = await send<{ category: CategoryRow }>("put", iconUrl(acting.id), {
+        icon: "theaters"
+      });
+      expect(shared.status).toBe(200);
+      expect(shared.json.category).toMatchObject({
+        icon_code: "theaters",
+        icon_variant: "default"
+      });
+
+      // The inverted modifier sets the variant and keeps the base icon.
+      await db.pool.query(`DELETE FROM admin_audit_log`);
+      const inverted = await send<{ category: CategoryRow }>("put", iconUrl(acting.id), {
+        icon: "theaters:inverted"
+      });
+      expect(inverted.status).toBe(200);
+      expect(inverted.json.category).toMatchObject({
+        icon_code: "theaters",
+        icon_variant: "inverted"
+      });
+      const { rows } = await db.pool.query(
+        `SELECT meta FROM admin_audit_log WHERE action = 'set_circuit_category_icon'`
       );
-      expect(taken.status).toBe(409);
-      expect(taken.json.error.code).toBe("CIRCUIT_CATEGORY_ICON_TAKEN");
+      expect(rows[0].meta).toMatchObject({
+        icon: "theaters:inverted",
+        previous_icon: "theaters"
+      });
 
-      const unknown = await send<ErrorBody>(
-        "put",
-        `/admin/circuits/${circuitId}/categories/${acting.id}/icon`,
-        { icon: "no-such-icon" }
-      );
-      expect(unknown.status).toBe(400);
-      expect(unknown.json.error.code).toBe("VALIDATION_ERROR");
-      expect((await detailOf(circuitId)).categories[1]!.icon_code).toBe(acting.icon_code);
+      // Setting the plain icon again clears the variant.
+      const plain = await send<{ category: CategoryRow }>("put", iconUrl(acting.id), {
+        icon: "theaters"
+      });
+      expect(plain.json.category.icon_variant).toBe("default");
 
-      // Another Circuit may use the same icon.
-      const other = await createCircuit("circuit-other");
-      const otherPicture = await addCategory(other, (await template("FILM")).id);
-      expect(
-        (
-          await send(
-            "put",
-            `/admin/circuits/${other}/categories/${otherPicture.id}/icon`,
-            {
-              icon: "theaters"
-            }
-          )
-        ).status
-      ).toBe(200);
+      for (const icon of [
+        "no-such-icon",
+        "no-such-icon:inverted",
+        "theaters:sparkly",
+        "theaters:",
+        ":inverted",
+        "a b"
+      ]) {
+        const bad = await send<ErrorBody>("put", iconUrl(acting.id), { icon });
+        expect(bad.status, icon).toBe(400);
+        expect(bad.json.error.code, icon).toBe("VALIDATION_ERROR");
+        expect(bad.json.error.details, icon).toMatchObject({ fields: ["icon"] });
+      }
+      const after = (await detailOf(circuitId)).categories[1]!;
+      expect(after).toMatchObject({ icon_code: "theaters", icon_variant: "default" });
     });
   });
 
@@ -1372,6 +1386,7 @@ describe("circuit admin and public routes", () => {
       expect(report.gaps.shared_icons).toEqual([
         {
           icon_code: picture.icon_code,
+          icon_variant: picture.icon_variant,
           categories: [
             expect.objectContaining({ id: picture.id }),
             expect.objectContaining({ id: again.id })

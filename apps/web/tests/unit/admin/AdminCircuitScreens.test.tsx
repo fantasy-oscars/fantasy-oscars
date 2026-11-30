@@ -394,7 +394,7 @@ describe("<AdminCircuitDetailScreen />", () => {
     expect(props.categoryActions.add).toHaveBeenCalledWith(40);
   });
 
-  it("changes a category's icon, offering none another category uses", async () => {
+  it("changes a category's icon, including one another category already uses", async () => {
     const user = userEvent.setup();
     const props = renderDetail({}, "categories");
     await user.click(screen.getByRole("button", { name: "Change icon for Actor" }));
@@ -402,16 +402,35 @@ describe("<AdminCircuitDetailScreen />", () => {
     const save = within(modal).getByRole("button", { name: "Save icon" });
     // The current icon is chosen, so there is nothing to save yet.
     expect(save).toBeDisabled();
-    await user.click(within(modal).getByRole("textbox", { name: /Icon/ }));
+    await user.click(within(modal).getByRole("textbox", { name: "Icon" }));
+    // Picture holds theaters, yet it is still offered.
     expect(
-      await screen.findByRole("option", {
-        name: "theaters (used by Picture)",
-        hidden: true
-      })
-    ).toHaveAttribute("data-combobox-disabled", "true");
-    await user.click(await screen.findByRole("option", { name: "face", hidden: true }));
+      await screen.findByRole("option", { name: "theaters", hidden: true })
+    ).not.toHaveAttribute("data-combobox-disabled");
+    await user.click(
+      await screen.findByRole("option", { name: "theaters", hidden: true })
+    );
     await user.click(save);
-    expect(props.categoryActions.setIcon).toHaveBeenCalledWith(21, "face");
+    expect(props.categoryActions.setIcon).toHaveBeenCalledWith(21, "theaters");
+  });
+
+  it("saves the chosen icon variant as an inverted icon value", async () => {
+    const user = userEvent.setup();
+    const props = renderDetail({}, "categories");
+    await user.click(screen.getByRole("button", { name: "Change icon for Actor" }));
+    const modal = await screen.findByRole("dialog", { name: "Icon for Actor" });
+    const save = within(modal).getByRole("button", { name: "Save icon" });
+    expect(save).toBeDisabled();
+    // Changing only the variant is a change.
+    await user.click(within(modal).getByRole("textbox", { name: "Icon variant" }));
+    await user.click(
+      await screen.findByRole("option", { name: "Inverted", hidden: true })
+    );
+    expect(save).toBeEnabled();
+    // The preview in the modal draws the inverted icon.
+    expect(modal.querySelector(".dr-icon-punchout")).not.toBeNull();
+    await user.click(save);
+    expect(props.categoryActions.setIcon).toHaveBeenCalledWith(21, "movie:inverted");
   });
 
   it("shows the schedule read-only: scoring days left, windows right, undated apart", () => {
@@ -459,6 +478,7 @@ describe("<AdminCircuitDetailScreen />", () => {
         shared_icons: [
           {
             icon_code: "movie",
+            icon_variant: "default",
             categories: [
               { id: 21, code: "actor", name: "Lead Actor" },
               { id: 23, code: "director", name: "Director" }

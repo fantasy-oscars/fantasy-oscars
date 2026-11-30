@@ -134,31 +134,49 @@ export function readinessGaps(
 export type CategoryIconGaps = {
   /** Categories with no icon: their season pills fall back to a neutral glyph. */
   categories_without_icon: CoverageCategory[];
-  /** Icons that more than one category uses, with those categories in Circuit order. */
-  shared_icons: Array<{ icon_code: string; categories: CoverageCategory[] }>;
+  /**
+   * Icons (base code and variant) that more than one category uses, with those
+   * categories in Circuit order. A plain and an inverted icon are different.
+   */
+  shared_icons: Array<{
+    icon_code: string;
+    icon_variant: string;
+    categories: CoverageCategory[];
+  }>;
 };
 
 /**
  * Icon flags for the readiness report. They never block readiness: a season
- * still plays, but its pills cannot tell those categories apart at a glance.
+ * still plays, and the admin decides whether two categories may look alike, so
+ * a shared icon is only a note that two categories draw identically.
  */
 export function categoryIconGaps(
-  categories: ReadonlyArray<CoverageCategory & { icon_code: string | null }>
+  categories: ReadonlyArray<
+    CoverageCategory & { icon_code: string | null; icon_variant: string }
+  >
 ): CategoryIconGaps {
   const strip = (c: CoverageCategory): CoverageCategory => ({
     id: c.id,
     code: c.code,
     name: c.name
   });
-  const byIcon = new Map<string, CoverageCategory[]>();
+  const byIcon = new Map<
+    string,
+    { icon_code: string; icon_variant: string; categories: CoverageCategory[] }
+  >();
   for (const c of categories) {
     if (c.icon_code === null) continue;
-    byIcon.set(c.icon_code, [...(byIcon.get(c.icon_code) ?? []), strip(c)]);
+    const key = `${c.icon_code}:${c.icon_variant}`;
+    const group = byIcon.get(key) ?? {
+      icon_code: c.icon_code,
+      icon_variant: c.icon_variant,
+      categories: []
+    };
+    group.categories.push(strip(c));
+    byIcon.set(key, group);
   }
   return {
     categories_without_icon: categories.filter((c) => c.icon_code === null).map(strip),
-    shared_icons: [...byIcon.entries()]
-      .filter(([, shared]) => shared.length > 1)
-      .map(([icon_code, shared]) => ({ icon_code, categories: shared }))
+    shared_icons: [...byIcon.values()].filter((g) => g.categories.length > 1)
   };
 }

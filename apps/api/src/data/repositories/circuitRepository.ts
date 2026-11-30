@@ -431,12 +431,13 @@ export async function findIconIdByCode(
 
 export async function setCircuitCategoryIcon(
   client: DbClient,
-  input: { circuitId: number; categoryId: number; iconId: number }
+  input: { circuitId: number; categoryId: number; iconId: number; iconVariant: string }
 ): Promise<void> {
   await query(
     client,
-    `UPDATE circuit_category SET icon_id = $3 WHERE circuit_id = $1 AND id = $2`,
-    [input.circuitId, input.categoryId, input.iconId]
+    `UPDATE circuit_category SET icon_id = $3, icon_variant = $4
+     WHERE circuit_id = $1 AND id = $2`,
+    [input.circuitId, input.categoryId, input.iconId, input.iconVariant]
   );
 }
 

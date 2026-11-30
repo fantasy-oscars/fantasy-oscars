@@ -8,3 +8,4 @@ export * from "./contenders.js";
 export * from "./draftState.js";
 export * from "./draftOrder.js";
 export * from "./search.js";
+export * from "./circuitIcon.js";

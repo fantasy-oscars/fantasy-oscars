@@ -99,10 +99,17 @@ describe("circuit schemas", () => {
     );
   });
 
-  it("takes a category icon by code and requires one", () => {
+  it("takes a category icon string, with optional modifiers, and requires one", () => {
     expect(adminCircuitCategoryIconBody.parse({ icon: " movie " })).toEqual({
       icon: "movie"
     });
+    expect(adminCircuitCategoryIconBody.parse({ icon: "person:inverted" })).toEqual({
+      icon: "person:inverted"
+    });
+    expect(
+      adminCircuitCategoryIconBody.safeParse({ icon: "person:sparkly" }).error?.issues[0]
+    ).toMatchObject({ path: ["icon"], message: expect.stringContaining("sparkly") });
+    expect(adminCircuitCategoryIconBody.safeParse({ icon: "a::b" }).success).toBe(false);
     expect(adminCircuitCategoryIconBody.safeParse({}).error?.issues[0]?.message).toBe(
       "Choose an icon"
     );

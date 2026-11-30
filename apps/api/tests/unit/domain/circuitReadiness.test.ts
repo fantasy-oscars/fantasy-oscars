@@ -103,9 +103,14 @@ describe("isCircuitReady", () => {
 });
 
 describe("categoryIconGaps", () => {
-  const withIcon = (id: number, icon_code: string | null) => ({
+  const withIcon = (
+    id: number,
+    icon_code: string | null,
+    icon_variant: "default" | "inverted" = "default"
+  ) => ({
     ...category(id),
-    icon_code
+    icon_code,
+    icon_variant
   });
 
   it("lists categories without an icon and icons more than one category uses", () => {
@@ -118,8 +123,34 @@ describe("categoryIconGaps", () => {
       ])
     ).toEqual({
       categories_without_icon: [category(2)],
-      shared_icons: [{ icon_code: "movie", categories: [category(1), category(4)] }]
+      shared_icons: [
+        {
+          icon_code: "movie",
+          icon_variant: "default",
+          categories: [category(1), category(4)]
+        }
+      ]
     });
+  });
+
+  it("treats a plain and an inverted icon as different, and flags identical inverted ones", () => {
+    expect(
+      categoryIconGaps([
+        withIcon(1, "person"),
+        withIcon(2, "person", "inverted"),
+        withIcon(3, "person", "inverted")
+      ]).shared_icons
+    ).toEqual([
+      {
+        icon_code: "person",
+        icon_variant: "inverted",
+        categories: [category(2), category(3)]
+      }
+    ]);
+    expect(
+      categoryIconGaps([withIcon(1, "person"), withIcon(2, "person", "inverted")])
+        .shared_icons
+    ).toEqual([]);
   });
 
   it("is empty when every category has its own icon", () => {

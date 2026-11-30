@@ -6,6 +6,7 @@
  * supplies and which of its categories are left unmapped.
  */
 
+import { formatCircuitIcon } from "@fantasy-oscars/shared";
 import { describeMissingDates, ceremonyLabel } from "./circuit";
 
 type Named = {
@@ -21,7 +22,11 @@ export type ReadinessInput = {
     ceremonies_without_mappings: Named[];
     categories_without_ceremony: Array<{ id: number; name: string }>;
     categories_without_icon: Array<{ id: number; name: string }>;
-    shared_icons: Array<{ icon_code: string; categories: Array<{ name: string }> }>;
+    shared_icons: Array<{
+      icon_code: string;
+      icon_variant: string;
+      categories: Array<{ name: string }>;
+    }>;
   };
   coverage: {
     ceremonies: Array<
@@ -60,8 +65,8 @@ export function readinessTodos(report: ReadinessInput): ReadinessTodo[] {
 }
 
 /**
- * Category icon flags, one line each. They never block readiness: a season
- * pill shows its category only by icon, so these pills look alike.
+ * Category icon flags, one line each. They never block readiness: the admin
+ * decides whether two categories may look alike, so a shared icon is a note.
  */
 export function readinessIconFlags(report: ReadinessInput): ReadinessTodo[] {
   const { gaps } = report;
@@ -71,8 +76,8 @@ export function readinessIconFlags(report: ReadinessInput): ReadinessTodo[] {
       text: `${c.name} has no icon, so its pills show the neutral trophy`
     })),
     ...gaps.shared_icons.map((s) => ({
-      key: `shared-icon-${s.icon_code}`,
-      text: `${s.categories.map((c) => c.name).join(", ")} share the icon ${s.icon_code}`
+      key: `shared-icon-${formatCircuitIcon(s.icon_code, s.icon_variant)}`,
+      text: `${s.categories.map((c) => c.name).join(", ")} share the icon ${formatCircuitIcon(s.icon_code, s.icon_variant)}`
     }))
   ];
 }
