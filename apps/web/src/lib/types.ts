@@ -75,6 +75,33 @@ export type InboxInvite = SeasonInvite & {
   ceremony_id: number | null;
 };
 
+/** A pending invite to a full awards season, addressed to the viewer. */
+export type CircuitInboxInvite = {
+  id: number;
+  circuit_league_id: number;
+  league_id: number;
+  league_name: string;
+  season_name: string;
+  created_at: string;
+};
+
+/** One row of the invites inbox: a season invite or a full-season invite. */
+export type InboxItem =
+  | { type: "season"; key: string; invite: InboxInvite }
+  | { type: "fullSeason"; key: string; invite: CircuitInboxInvite };
+
+/** A pending invite to a full awards season, as its commissioner sees it. */
+export type CircuitLeagueInvite = {
+  id: number;
+  circuit_league_id: number;
+  /** PLACEHOLDER is a single-use link; USER_TARGETED names one player. */
+  kind: "PLACEHOLDER" | "USER_TARGETED";
+  status: string;
+  label: string | null;
+  username: string | null;
+  created_at: string;
+};
+
 export type SeasonMeta = {
   id: number;
   ceremony_id: number;

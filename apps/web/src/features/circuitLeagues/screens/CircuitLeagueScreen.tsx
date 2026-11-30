@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { Box, Button, Group, Skeleton, Stack, Text, Title } from "@ui";
 import type { AreaSaveResult, CircuitLeagueView } from "@/orchestration/circuitLeague";
+import type { CircuitInvitesState } from "@/orchestration/circuitInvites";
 import type { FullSeasonSettings, SettingsArea } from "@/decisions/fullSeasonSettings";
 import { circuitLeagueStatusLabel } from "@/decisions/circuitLeague";
 import { comingSoonNote } from "@/decisions/goLive";
@@ -23,6 +24,7 @@ import {
 import { PageError } from "@/shared/page-state";
 import { StatusPill } from "@/shared/pills";
 import { StandardCard } from "@/primitives";
+import { CircuitInvitesModal } from "@/features/circuitLeagues/ui/CircuitInvitesModal";
 import { CircuitLeagueMembersSection } from "@/features/circuitLeagues/ui/CircuitLeagueMembersSection";
 import { CircuitLeagueMembershipBar } from "@/features/circuitLeagues/ui/CircuitLeagueMembershipBar";
 import {
@@ -72,11 +74,18 @@ export function CircuitLeagueScreen(props: {
   memberStatus: ApiResult | null;
   lockStatus: ApiResult | null;
   onSaveArea: (area: SettingsArea, next: FullSeasonSettings) => Promise<AreaSaveResult>;
+  /** The commissioner's invites; the modal shows while `open`. */
+  invites?: {
+    state: CircuitInvitesState;
+    open: boolean;
+    onOpen: () => void;
+    onClose: () => void;
+  };
   onJoin: () => void;
   onLeave: () => void;
   onInitialize: () => void;
 }) {
-  const { view } = props;
+  const { view, invites } = props;
 
   if (view.state === "loading") return <CircuitLeagueSkeleton />;
   if (view.state === "error") {
@@ -209,9 +218,33 @@ export function CircuitLeagueScreen(props: {
               canManage={viewer.can_manage}
               acting={props.acting}
               lockStatus={props.lockStatus}
+              onInvite={props.invites?.onOpen}
               onInitialize={props.onInitialize}
             />
           </Box>
+          {invites && viewer.can_manage && editable.all ? (
+            <CircuitInvitesModal
+              opened={invites.open}
+              onClose={invites.onClose}
+              invites={invites.state.invites}
+              loading={invites.state.loading}
+              loadError={invites.state.loadError}
+              working={invites.state.working}
+              status={invites.state.status}
+              username={invites.state.username}
+              searching={invites.state.searching}
+              matches={invites.state.matches}
+              onChangeUsername={invites.state.changeUsername}
+              onPickUser={invites.state.pickUser}
+              onInviteUser={invites.state.inviteUser}
+              label={invites.state.label}
+              onChangeLabel={invites.state.setLabel}
+              onCreateLink={invites.state.createLink}
+              newLink={invites.state.newLink}
+              onCopyNewLink={invites.state.copyNewLink}
+              onRevoke={invites.state.revoke}
+            />
+          ) : null}
         </Stack>
       </Box>
     </Box>

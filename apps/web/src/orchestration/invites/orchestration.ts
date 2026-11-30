@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from "react";
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { fetchJson } from "../../lib/api";
-import type { ApiResult, InboxInvite } from "../../lib/types";
+import type { ApiResult, InboxItem } from "../../lib/types";
 import { mapInviteError } from "../../decisions/invites";
-import { leaguePath, seasonPath } from "../../lib/routes";
+import { circuitLeaguePath, leaguePath, seasonPath } from "../../lib/routes";
 import { errorMessage, errorRequestId } from "../query/errors";
 import { queryKeys } from "../query/keys";
 import { invitesInboxQuery, leagueSeasonsQuery } from "../query/queries";
@@ -13,12 +13,20 @@ export function invalidateAfterInviteChange(queryClient: QueryClient) {
   return Promise.all([
     queryClient.invalidateQueries({ queryKey: queryKeys.invites.all }),
     queryClient.invalidateQueries({ queryKey: queryKeys.leagues.all }),
-    queryClient.invalidateQueries({ queryKey: queryKeys.seasons.all })
+    queryClient.invalidateQueries({ queryKey: queryKeys.seasons.all }),
+    queryClient.invalidateQueries({ queryKey: queryKeys.circuitLeagues.all })
   ]);
 }
 
-export function useInviteClaimOrchestration(input: { token?: string }) {
+/** Which kind of invite a link claims: a season, or a full awards season. */
+export type InviteClaimKind = "season" | "fullSeason";
+
+export function useInviteClaimOrchestration(input: {
+  token?: string;
+  kind?: InviteClaimKind;
+}) {
   const token = input.token;
+  const kind = input.kind ?? "season";
   const queryClient = useQueryClient();
   const [result, setResult] = useState<ApiResult | null>(null);
   const [loading, setLoading] = useState(false);
@@ -29,8 +37,35 @@ export function useInviteClaimOrchestration(input: { token?: string }) {
       setResult({ ok: false, message });
       return { ok: false as const, error: message };
     }
-    const isNumericId = /^\d+$/.test(token);
     setLoading(true);
+    if (kind === "fullSeason") {
+      const res = await fetchJson<{
+        circuit_league_id: number;
+        league_id: number;
+        league_name: string;
+        already_member: boolean;
+      }>(`/circuit-invites/token/${encodeURIComponent(token)}/accept`, {
+        method: "POST"
+      });
+      setLoading(false);
+      if (!res.ok || !res.data) {
+        const message = mapInviteError(res.errorCode, res.error);
+        setResult({ ok: false, message, requestId: res.requestId });
+        return { ok: false as const, error: message };
+      }
+      setResult(null);
+      await invalidateAfterInviteChange(queryClient);
+      return {
+        ok: true as const,
+        destination: circuitLeaguePath({
+          leagueId: res.data.league_id,
+          leagueName: res.data.league_name,
+          circuitLeagueId: res.data.circuit_league_id
+        }),
+        alreadyMember: Boolean(res.data.already_member)
+      };
+    }
+    const isNumericId = /^\d+$/.test(token);
     const res = await fetchJson<{
       invite?: { season_id?: number };
       already_member?: boolean;
@@ -48,12 +83,13 @@ export function useInviteClaimOrchestration(input: { token?: string }) {
     }
     setResult(null);
     await invalidateAfterInviteChange(queryClient);
+    const seasonId = res.data?.invite?.season_id;
     return {
       ok: true as const,
-      seasonId: res.data?.invite?.season_id,
+      destination: seasonId ? `/seasons/${seasonId}` : "/invites",
       alreadyMember: Boolean(res.data?.already_member)
     };
-  }, [token, queryClient]);
+  }, [token, kind, queryClient]);
 
   const decline = useCallback(async () => {
     if (!token) {
@@ -64,9 +100,11 @@ export function useInviteClaimOrchestration(input: { token?: string }) {
     const isNumericId = /^\d+$/.test(token);
     setLoading(true);
     const res = await fetchJson(
-      isNumericId
-        ? `/seasons/invites/${token}/decline`
-        : `/seasons/invites/token/${token}/decline`,
+      kind === "fullSeason"
+        ? `/circuit-invites/token/${encodeURIComponent(token)}/decline`
+        : isNumericId
+          ? `/seasons/invites/${token}/decline`
+          : `/seasons/invites/token/${token}/decline`,
       { method: "POST" }
     );
     setLoading(false);
@@ -78,7 +116,7 @@ export function useInviteClaimOrchestration(input: { token?: string }) {
     setResult(null);
     await invalidateAfterInviteChange(queryClient);
     return { ok: true as const };
-  }, [token, queryClient]);
+  }, [token, kind, queryClient]);
 
   return { loading, result, accept, decline };
 }
@@ -86,7 +124,7 @@ export function useInviteClaimOrchestration(input: { token?: string }) {
 export type InvitesInboxView =
   | { state: "loading" }
   | { state: "error"; message: string; requestId?: string }
-  | { state: "ready"; invites: InboxInvite[] };
+  | { state: "ready"; invites: InboxItem[] };
 
 export function useInvitesInboxOrchestration() {
   const queryClient = useQueryClient();
@@ -110,12 +148,15 @@ export function useInvitesInboxOrchestration() {
   }, [refetch]);
 
   const accept = useCallback(
-    async (invite: InboxInvite) => {
-      const res = await fetchJson(`/seasons/invites/${invite.id}/accept`, {
-        method: "POST"
-      });
+    async (item: InboxItem) => {
+      const res = await fetchJson(
+        item.type === "fullSeason"
+          ? `/circuit-invites/${item.invite.id}/accept`
+          : `/seasons/invites/${item.invite.id}/accept`,
+        { method: "POST" }
+      );
       if (!res.ok) {
-        if (res.errorCode === "NOT_FOUND") {
+        if (res.errorCode === "NOT_FOUND" || res.errorCode === "INVITE_NOT_FOUND") {
           void queryClient.invalidateQueries({ queryKey: queryKeys.invites.all });
         }
         return {
@@ -129,6 +170,18 @@ export function useInvitesInboxOrchestration() {
       // looking up where to send the user.
       await invalidateAfterInviteChange(queryClient);
 
+      if (item.type === "fullSeason") {
+        return {
+          ok: true as const,
+          destination: circuitLeaguePath({
+            leagueId: item.invite.league_id,
+            leagueName: item.invite.league_name,
+            circuitLeagueId: item.invite.circuit_league_id
+          })
+        };
+      }
+
+      const invite = item.invite;
       // Try to navigate to season if extant; otherwise league fallback.
       if (invite.league_id) {
         try {
@@ -164,12 +217,15 @@ export function useInvitesInboxOrchestration() {
   );
 
   const decline = useCallback(
-    async (invite: InboxInvite) => {
-      const res = await fetchJson(`/seasons/invites/${invite.id}/decline`, {
-        method: "POST"
-      });
+    async (item: InboxItem) => {
+      const res = await fetchJson(
+        item.type === "fullSeason"
+          ? `/circuit-invites/${item.invite.id}/decline`
+          : `/seasons/invites/${item.invite.id}/decline`,
+        { method: "POST" }
+      );
       if (!res.ok) {
-        if (res.errorCode === "NOT_FOUND") {
+        if (res.errorCode === "NOT_FOUND" || res.errorCode === "INVITE_NOT_FOUND") {
           void queryClient.invalidateQueries({ queryKey: queryKeys.invites.all });
         }
         return {
@@ -185,9 +241,9 @@ export function useInvitesInboxOrchestration() {
   );
 
   const removeFromView = useCallback(
-    (inviteId: number) => {
-      queryClient.setQueryData<InboxInvite[]>(queryKeys.invites.inbox(), (prev) =>
-        prev ? prev.filter((i) => i.id !== inviteId) : prev
+    (key: string) => {
+      queryClient.setQueryData<InboxItem[]>(queryKeys.invites.inbox(), (prev) =>
+        prev ? prev.filter((i) => i.key !== key) : prev
       );
     },
     [queryClient]

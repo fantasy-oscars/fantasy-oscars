@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import type { InboxInvite } from "@/lib/types";
+import type { InboxItem } from "@/lib/types";
 import { useInvitesInboxOrchestration } from "@/orchestration/invites";
 import { InvitesInboxScreen } from "@/features/invites/screens/InvitesInboxScreen";
 import { notify } from "@/notifications";
@@ -8,11 +8,11 @@ export function InvitesInboxPage() {
   const navigate = useNavigate();
   const { view, accept, decline, removeFromView } = useInvitesInboxOrchestration();
 
-  async function acceptInvite(invite: InboxInvite) {
+  async function acceptInvite(invite: InboxItem) {
     const res = await accept(invite);
     if (!res.ok) {
       if (res.errorCode === "NOT_FOUND") {
-        removeFromView(invite.id);
+        removeFromView(invite.key);
       }
       notify({
         id: "invites.inbox.accept.failed",
@@ -25,7 +25,7 @@ export function InvitesInboxPage() {
       });
       return;
     }
-    removeFromView(invite.id);
+    removeFromView(invite.key);
     notify({
       id: "invites.inbox.accepted",
       severity: "success",
@@ -38,11 +38,11 @@ export function InvitesInboxPage() {
     navigate(res.destination, { replace: true });
   }
 
-  async function declineInvite(invite: InboxInvite) {
+  async function declineInvite(invite: InboxItem) {
     const res = await decline(invite);
     if (!res.ok) {
       if (res.errorCode === "NOT_FOUND") {
-        removeFromView(invite.id);
+        removeFromView(invite.key);
       }
       notify({
         id: "invites.inbox.decline.failed",
@@ -55,7 +55,7 @@ export function InvitesInboxPage() {
       });
       return;
     }
-    removeFromView(invite.id);
+    removeFromView(invite.key);
     notify({
       id: "invites.inbox.declined",
       severity: "success",

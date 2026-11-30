@@ -16,7 +16,9 @@ import type {
   CircuitTransaction,
   CircuitWaiverRun,
   CircuitWaivers,
+  CircuitInboxInvite,
   InboxInvite,
+  InboxItem,
   LeagueDetail,
   LeagueMember,
   LeagueSummary,
@@ -89,27 +91,43 @@ export function leagueSeasonsQuery(leagueId: number) {
   });
 }
 
-/** Shared by the chrome bell and the invites inbox page. */
+function isPositiveId(row: unknown): boolean {
+  const id = (row as { id?: unknown } | null)?.id;
+  return typeof id === "number" && Number.isFinite(id) && id > 0;
+}
+
+/**
+ * Shared by the chrome bell and the invites inbox page: season invites and
+ * full-season invites, newest first.
+ */
 export function invitesInboxQuery() {
   return queryOptions({
     queryKey: queryKeys.invites.inbox(),
-    queryFn: async () => {
-      const data = unwrap(
-        await fetchJson<{ invites: InboxInvite[] }>("/seasons/invites/inbox", {
+    queryFn: async (): Promise<InboxItem[]> => {
+      const [seasonRes, circuitRes] = await Promise.all([
+        fetchJson<{ invites: InboxInvite[] }>("/seasons/invites/inbox", {
           method: "GET"
         }),
-        "Could not load invites"
-      );
+        fetchJson<{ invites: CircuitInboxInvite[] }>("/circuit-invites/inbox", {
+          method: "GET"
+        })
+      ]);
+      const seasonData = unwrap(seasonRes, "Could not load invites");
+      const circuitData = unwrap(circuitRes, "Could not load invites");
       // Defensive: treat null/invalid rows as already-resolved invites and hide them.
-      return Array.isArray(data?.invites)
-        ? (data.invites as unknown[]).filter(
-            (i): i is InboxInvite =>
-              Boolean(i) &&
-              typeof (i as { id?: unknown }).id === "number" &&
-              Number.isFinite((i as { id: number }).id) &&
-              (i as { id: number }).id > 0
-          )
-        : [];
+      const seasons: InboxItem[] = (
+        Array.isArray(seasonData?.invites) ? (seasonData.invites as unknown[]) : []
+      )
+        .filter((i): i is InboxInvite => isPositiveId(i))
+        .map((invite) => ({ type: "season", key: `season-${invite.id}`, invite }));
+      const fullSeasons: InboxItem[] = (
+        Array.isArray(circuitData?.invites) ? (circuitData.invites as unknown[]) : []
+      )
+        .filter((i): i is CircuitInboxInvite => isPositiveId(i))
+        .map((invite) => ({ type: "fullSeason", key: `full-${invite.id}`, invite }));
+      return [...seasons, ...fullSeasons].sort((a, b) =>
+        String(b.invite.created_at).localeCompare(String(a.invite.created_at))
+      );
     }
   });
 }

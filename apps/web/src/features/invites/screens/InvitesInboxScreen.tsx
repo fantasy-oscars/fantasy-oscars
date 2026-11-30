@@ -1,15 +1,15 @@
-import type { InboxInvite } from "@/lib/types";
+import type { InboxItem } from "@/lib/types";
 import { Box, Button, Divider, Group, Skeleton, Stack, Text, Title } from "@ui";
 import type { InvitesInboxView } from "@/orchestration/invites";
-import { inviteContextLine } from "@/decisions/invites";
+import { fullSeasonInviteContextLine, inviteContextLine } from "@/decisions/invites";
 import { EmptyState, StandardCard } from "@/primitives";
 import { PageError } from "@/shared/page-state";
 import "@/primitives/baseline.css";
 
 export function InvitesInboxScreen(props: {
   view: InvitesInboxView;
-  onAccept: (invite: InboxInvite) => void | Promise<void>;
-  onDecline: (invite: InboxInvite) => void | Promise<void>;
+  onAccept: (invite: InboxItem) => void | Promise<void>;
+  onDecline: (invite: InboxItem) => void | Promise<void>;
 }) {
   const { view, onAccept, onDecline } = props;
 
@@ -67,7 +67,7 @@ export function InvitesInboxScreen(props: {
             ) : (
               <Stack gap="var(--fo-space-0)">
                 {view.invites.map((invite, idx) => (
-                  <Box key={invite.id}>
+                  <Box key={invite.key}>
                     {idx !== 0 ? <Divider /> : null}
                     <Group justify="space-between" align="flex-start" wrap="wrap" py="sm">
                       <Stack gap="var(--fo-space-4)" miw="var(--fo-space-0)">
@@ -75,11 +75,16 @@ export function InvitesInboxScreen(props: {
                           className="baseline-textCardTitle"
                           lh="var(--fo-line-height-tight)"
                         >
-                          {inviteContextLine({
-                            leagueName: invite.league_name,
-                            leagueId: invite.league_id,
-                            seasonId: invite.season_id
-                          })}
+                          {invite.type === "fullSeason"
+                            ? fullSeasonInviteContextLine({
+                                leagueName: invite.invite.league_name,
+                                seasonName: invite.invite.season_name
+                              })
+                            : inviteContextLine({
+                                leagueName: invite.invite.league_name,
+                                leagueId: invite.invite.league_id,
+                                seasonId: invite.invite.season_id
+                              })}
                         </Text>
                       </Stack>
                       <Group gap="sm" wrap="wrap">

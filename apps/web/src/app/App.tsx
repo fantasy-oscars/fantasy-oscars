@@ -63,6 +63,10 @@ const InviteClaimPage = lazyPage(
   () => import("./pages/InviteClaimPage"),
   "InviteClaimPage"
 );
+const FullSeasonInviteClaimPage = lazyPage(
+  () => import("./pages/InviteClaimPage"),
+  "FullSeasonInviteClaimPage"
+);
 const InvitesInboxPage = lazyPage(
   () => import("./pages/InvitesInboxPage"),
   "InvitesInboxPage"
@@ -421,6 +425,14 @@ function RoutesConfig() {
           element={
             <LazyRoute>
               <InviteClaimPage />
+            </LazyRoute>
+          }
+        />
+        <Route
+          path="/invites/full-season/:token"
+          element={
+            <LazyRoute>
+              <FullSeasonInviteClaimPage />
             </LazyRoute>
           }
         />

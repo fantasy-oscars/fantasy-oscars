@@ -9,6 +9,7 @@ import {
   circuitLeagueCategoriesBody,
   circuitLeagueCeremonyParams,
   circuitLeagueEventsBody,
+  circuitLeagueInviteParams,
   circuitLeagueSettingsBody,
   circuitDropBody,
   circuitFreeAgentBody,
@@ -16,7 +17,10 @@ import {
   circuitQueueItemParams,
   circuitQueueOrderBody,
   idAndUserIdParams,
-  idParam
+  idParam,
+  inviteeSearchQuerySchema,
+  seasonLabelBodySchema,
+  seasonMemberRefBodySchema
 } from "@fantasy-oscars/shared/schemas";
 import { requireAuth, type AuthedRequest } from "../auth/middleware.js";
 import { hasSuperAdminAccess } from "../auth/roles.js";
@@ -30,6 +34,13 @@ import {
   updateCircuitLeagueSettingsFor,
   type Viewer
 } from "../services/circuit/circuitLeagues.js";
+import {
+  createCircuitLinkInvite,
+  createCircuitUserInvite,
+  listCircuitInvites,
+  revokeCircuitInviteFor,
+  searchCircuitInviteesFor
+} from "../services/circuit/circuitInvites.js";
 import {
   addCircuitFreeAgent,
   dropCircuitSelection,
@@ -63,7 +74,7 @@ import {
   updateCircuitWaiverClaimFor,
   withdrawCircuitWaiverClaimFor
 } from "../services/circuit/circuitWaivers.js";
-import { parseBody, parseParams } from "../utils/validate.js";
+import { parseBody, parseParams, parseQuery } from "../utils/validate.js";
 
 // One Circuit competition in a league: its setup, members and initialisation,
 // then the draft queue, rosters, transactions, waiver claims and standings. Setup responses are the league's full detail
@@ -138,6 +149,71 @@ export function createCircuitLeaguesRouter(pool: Pool, authSecret: string): Rout
       }
     });
   }
+
+  // Invites, for the commissioner while the league takes players. Each write
+  // returns the pending invites; a new link also returns its token, once.
+  router.get("/:id/invites", async (req: AuthedRequest, res, next) => {
+    try {
+      const { id } = parseParams(idParam, req.params);
+      return res.status(200).json(await listCircuitInvites(pool, id, viewerOf(req)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/:id/invites", async (req: AuthedRequest, res, next) => {
+    try {
+      const { id } = parseParams(idParam, req.params);
+      const { label } = parseBody(seasonLabelBodySchema, req.body ?? {});
+      return res
+        .status(201)
+        .json(await createCircuitLinkInvite(pool, id, viewerOf(req), label ?? null));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/:id/user-invites", async (req: AuthedRequest, res, next) => {
+    try {
+      const { id } = parseParams(idParam, req.params);
+      const { user_id, username } = parseBody(seasonMemberRefBodySchema, req.body);
+      const { created, invites } = await createCircuitUserInvite(
+        pool,
+        id,
+        viewerOf(req),
+        {
+          userId: user_id,
+          username: username ?? null
+        }
+      );
+      return res.status(created ? 201 : 200).json({ invites });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post("/:id/invites/:inviteId/revoke", async (req: AuthedRequest, res, next) => {
+    try {
+      const { id, inviteId } = parseParams(circuitLeagueInviteParams, req.params);
+      return res
+        .status(200)
+        .json(await revokeCircuitInviteFor(pool, id, viewerOf(req), inviteId));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/:id/invitees", async (req: AuthedRequest, res, next) => {
+    try {
+      const { id } = parseParams(idParam, req.params);
+      const { q } = parseQuery(inviteeSearchQuerySchema, req.query);
+      return res
+        .status(200)
+        .json(await searchCircuitInviteesFor(pool, id, viewerOf(req), q));
+    } catch (err) {
+      next(err);
+    }
+  });
 
   // Starts the league's one draft; the response is the draft and its seats.
   router.post("/:id/draft", async (req: AuthedRequest, res, next) => {

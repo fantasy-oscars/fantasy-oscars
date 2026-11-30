@@ -507,6 +507,96 @@ describe("<App /> shell + routing", () => {
     await screen.findByRole("heading", { name: /Oscars 2026/i });
   });
 
+  it("lists a full-season invite in the inbox and accepts it", async () => {
+    window.history.pushState({}, "", "/invites");
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/auth/me")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ user: { sub: "1", username: "alice" } })
+        });
+      }
+      if (url.includes("/circuit-invites/inbox")) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              invites: [
+                {
+                  id: 9,
+                  circuit_league_id: 4,
+                  league_id: 10,
+                  league_name: "Alpha",
+                  season_name: "Awards Season 2026",
+                  created_at: new Date().toISOString()
+                }
+              ]
+            })
+        });
+      }
+      if (url.includes("/seasons/invites/inbox")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ invites: [] })
+        });
+      }
+      if (url.includes("/circuit-invites/9/accept")) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              circuit_league_id: 4,
+              league_id: 10,
+              league_name: "Alpha",
+              already_member: false
+            })
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderApp();
+    await screen.findByText("Alpha · Awards Season 2026");
+    await userEvent.click(screen.getByRole("button", { name: /Accept/i }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/leagues/10/alpha/seasons/full/4")
+    );
+  });
+
+  it("claims a full-season invite link", async () => {
+    window.history.pushState({}, "", "/invites/full-season/tok456");
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes("/auth/me")) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ user: { sub: "1", username: "alice" } })
+        });
+      }
+      if (url.includes("/circuit-invites/token/tok456/accept")) {
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              circuit_league_id: 4,
+              league_id: 10,
+              league_name: "Alpha",
+              already_member: false
+            })
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderApp();
+    await screen.findByRole("heading", { name: /Claim invitation/i });
+    await userEvent.click(screen.getByRole("button", { name: /Accept invite/i }));
+    await waitFor(() =>
+      expect(window.location.pathname).toBe("/leagues/10/alpha/seasons/full/4")
+    );
+  });
+
   it("declines an invite and removes it from inbox", async () => {
     window.history.pushState({}, "", "/invites");
     let declined = false;

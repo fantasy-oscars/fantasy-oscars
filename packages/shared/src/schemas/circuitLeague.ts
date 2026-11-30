@@ -158,3 +158,9 @@ export const circuitLeagueCeremonyParams = z.object({
   id: positiveIdString(),
   ceremonyId: positiveIdString()
 });
+
+/** `/circuit-leagues/:id/invites/:inviteId/...` */
+export const circuitLeagueInviteParams = z.object({
+  id: positiveIdString(),
+  inviteId: positiveIdString()
+});

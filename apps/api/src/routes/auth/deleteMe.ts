@@ -114,6 +114,14 @@ export function registerAuthDeleteMeRoute(args: {
                  AND (intended_user_id = $1 OR created_by_user_id = $1)`,
               [id]
             );
+            await query(
+              tx,
+              `UPDATE circuit_league_invite
+               SET status = 'REVOKED'
+               WHERE status = 'PENDING'
+                 AND (intended_user_id = $1 OR created_by_user_id = $1)`,
+              [id]
+            );
 
             // Remove per-user draft preferences.
             await query(tx, `DELETE FROM draft_plan WHERE user_id = $1`, [id]);

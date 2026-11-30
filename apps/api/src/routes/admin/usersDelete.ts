@@ -238,6 +238,14 @@ export function registerAdminUsersDeleteRoute({
                AND (intended_user_id = $1 OR created_by_user_id = $1)`,
             [id]
           );
+          await query(
+            tx,
+            `UPDATE circuit_league_invite
+             SET status = 'REVOKED'
+             WHERE status = 'PENDING'
+               AND (intended_user_id = $1 OR created_by_user_id = $1)`,
+            [id]
+          );
 
           // --- Remove per-user draft preferences ---
           // draft_plan and draft_autodraft have ON DELETE CASCADE FKs to app_user,

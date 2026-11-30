@@ -1,16 +1,22 @@
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { Box, Button, Grid, Skeleton, Stack, Text, Title } from "@ui";
 import { useAuthContext } from "@/auth/context";
-import { useInviteClaimOrchestration } from "@/orchestration/invites";
+import {
+  useInviteClaimOrchestration,
+  type InviteClaimKind
+} from "@/orchestration/invites";
 import { notify } from "@/notifications";
 import { PageError } from "@/shared/page-state";
 import { StandardCard } from "@/primitives";
 import "@/primitives/baseline.css";
 
-export function InviteClaimPage() {
+export function InviteClaimPage(props: { kind?: InviteClaimKind }) {
   const { token } = useParams();
   const { user, loading: authLoading } = useAuthContext();
-  const { loading, result, accept, decline } = useInviteClaimOrchestration({ token });
+  const { loading, result, accept, decline } = useInviteClaimOrchestration({
+    token,
+    kind: props.kind
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const returnTo = `${location.pathname}${location.search ?? ""}${location.hash ?? ""}`;
@@ -34,8 +40,7 @@ export function InviteClaimPage() {
         ? "You already belong to this season. Invite link cleared."
         : "Invite accepted"
     });
-    const destination = res.seasonId ? `/seasons/${res.seasonId}` : "/invites";
-    navigate(destination, { replace: true });
+    navigate(res.destination, { replace: true });
   }
 
   async function onDeclineInvite() {
@@ -167,4 +172,9 @@ export function InviteClaimPage() {
       </Box>
     </Box>
   );
+}
+
+/** Claims an invite link to a full awards season. */
+export function FullSeasonInviteClaimPage() {
+  return <InviteClaimPage kind="fullSeason" />;
 }
