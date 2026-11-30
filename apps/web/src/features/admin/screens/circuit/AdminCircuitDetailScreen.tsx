@@ -28,7 +28,10 @@ import {
   type CircuitCategoryActions
 } from "@/features/admin/ui/circuit/CircuitCategoriesTab";
 import { CircuitReadinessTab } from "@/features/admin/ui/circuit/CircuitReadinessTab";
-import { CircuitScheduleTab } from "@/features/admin/ui/circuit/CircuitScheduleTab";
+import {
+  CircuitTimeline,
+  type CircuitTimelineCopy
+} from "@/shared/circuit/CircuitTimeline";
 import {
   CircuitEditorTabs,
   circuitPanelId,
@@ -36,6 +39,13 @@ import {
   type CircuitEditorTab
 } from "@/features/admin/ui/circuit/CircuitEditorTabs";
 import "@/primitives/baseline.css";
+
+const SCHEDULE_COPY: CircuitTimelineCopy = {
+  intro:
+    "Scoring days on the left. On the right, the add/drop windows they open, counted as if every ceremony were enabled: a league that disables some ceremonies gets fewer windows. Windows resolve at midnight Pacific time after their last day.",
+  windowsHeading: "Add/drop windows (every ceremony enabled)",
+  noDates: "No dates yet. Set them on each ceremony's admin page."
+};
 
 function MissingDatesNotice(props: { title: string; missing: MissingCeremonyDates[] }) {
   return (
@@ -228,10 +238,11 @@ export function AdminCircuitDetailScreen(props: {
           ) : props.tab === "readiness" ? (
             <CircuitReadinessTab readiness={props.readiness} />
           ) : (
-            <CircuitScheduleTab
+            <CircuitTimeline
               ceremonies={detail.ceremonies}
               occasions={detail.occasions}
               windows={detail.waiver_windows ?? []}
+              copy={SCHEDULE_COPY}
             />
           )}
         </Box>

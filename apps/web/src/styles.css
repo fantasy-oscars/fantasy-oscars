@@ -4971,43 +4971,60 @@ small.error {
   border-inline-start-color: var(--brand-text);
 }
 
-.circuit-timelineHead,
-.circuit-timelineDay {
+.schedule-timeline {
+  /* One day of the shared date scale. */
+  --schedule-timeline-unit: 1.25rem;
+}
+
+.schedule-timelineHead,
+.schedule-timelineDay,
+.schedule-timelineBreak {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 9rem minmax(0, 1fr);
   gap: var(--fo-space-sm);
 }
 
-.circuit-timelineHead > :last-child {
+/* Each heading takes the alignment of the entries beneath it. */
+.schedule-timelineHead > :first-child {
+  text-align: end;
+}
+
+.schedule-timelineHead > :last-child {
   grid-column: 3;
 }
 
-.circuit-timelineDay {
+.schedule-timelineDay,
+.schedule-timelineBreak {
+  min-height: calc(var(--schedule-timeline-units, 0) * var(--schedule-timeline-unit));
+}
+
+.schedule-timelineDay {
   padding-block: var(--fo-space-xs);
   align-items: start;
 }
 
-.circuit-timelineScoring {
+.schedule-timelineScoring {
   text-align: end;
 }
 
-.circuit-timelineSide {
+.schedule-timelineSide {
   display: flex;
   flex-direction: column;
   gap: var(--fo-space-xs);
 }
 
-.circuit-timelineMarker {
+.schedule-timelineMarker {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
+  align-self: stretch;
   gap: var(--fo-space-2);
   text-align: center;
 }
 
 /* The spine: one rule through every day's marker. */
-.circuit-timelineMarker::before {
+.schedule-timelineMarker::before {
   content: "";
   position: absolute;
   inset-block: calc(-1 * var(--fo-space-xs));
@@ -5015,7 +5032,7 @@ small.error {
   border-left: var(--fo-border-width) solid var(--border);
 }
 
-.circuit-timelineDot {
+.schedule-timelineDot {
   position: relative;
   width: var(--fo-space-sm);
   height: var(--fo-space-sm);
@@ -5023,48 +5040,75 @@ small.error {
   background: var(--brand-text);
 }
 
-.circuit-timelineMarker > time {
+.schedule-timelineMarker > time {
   position: relative;
   background: var(--brand-raised);
 }
 
-.circuit-timelineWindow {
+.schedule-timelineWindow {
   padding: var(--fo-space-xs) var(--fo-space-sm);
   border-radius: var(--fo-radius-small);
   background: var(--brand-sunken);
 }
 
-.circuit-timelineTag {
+/* A long gap: the spine turns dashed and says how many days were skipped. */
+.schedule-timelineBreak > .schedule-timelineMarker {
+  grid-column: 2;
+  justify-content: center;
+}
+
+.schedule-timelineBreak > .schedule-timelineMarker::before {
+  border-left-style: dashed;
+}
+
+.schedule-timelineBreakLabel {
+  position: relative;
+  padding: var(--fo-space-2) var(--fo-space-xs);
+  border: var(--fo-border-width) dashed var(--border);
+  border-radius: var(--fo-radius-pill);
+  background: var(--brand-raised);
+}
+
+.schedule-timelineTag {
   display: none;
 }
 
 /* On a phone the two sides stack beside the spine, each entry labelled. */
 @media (max-width: 499.98px) {
-  .circuit-timelineHead {
+  .schedule-timelineHead {
     display: none;
   }
 
-  .circuit-timelineDay {
+  .schedule-timelineDay {
     grid-template-columns: 6rem minmax(0, 1fr);
     grid-template-areas:
       "marker scoring"
       "marker windows";
   }
 
-  .circuit-timelineMarker {
+  .schedule-timelineMarker {
     grid-area: marker;
   }
 
-  .circuit-timelineScoring {
+  .schedule-timelineBreak {
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+
+  .schedule-timelineBreak > .schedule-timelineMarker {
+    grid-area: auto;
+    grid-column: 1;
+  }
+
+  .schedule-timelineScoring {
     grid-area: scoring;
     text-align: start;
   }
 
-  .circuit-timelineWindows {
+  .schedule-timelineWindows {
     grid-area: windows;
   }
 
-  .circuit-timelineTag {
+  .schedule-timelineTag {
     display: inline;
   }
 

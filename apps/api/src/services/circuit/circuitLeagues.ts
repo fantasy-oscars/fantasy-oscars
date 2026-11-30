@@ -30,7 +30,8 @@ import {
   type LeagueRecord
 } from "../../data/repositories/leagueRepository.js";
 import { revokePendingCircuitInvites } from "../../data/repositories/circuitInviteRepository.js";
-import { resultsDateOf } from "../../domain/circuit.js";
+import { listScoringOccasions, resultsDateOf } from "../../domain/circuit.js";
+import { leagueWaiverWindows } from "../../domain/waiverWindows.js";
 import {
   CIRCUIT_LEAGUE_DEFAULTS,
   assertCircuitLeagueOpen,
@@ -165,7 +166,8 @@ export async function listCircuitLeaguesInLeague(
 /**
  * The league with every event and category of its Circuit: events carry
  * `enabled` and their weight, categories their weight and limit (a category
- * added to the Circuit later reads as the defaults).
+ * added to the Circuit later reads as the defaults). `waiver_windows` are the
+ * add/drop windows its enabled events open.
  */
 export async function getCircuitLeagueDetail(
   client: DbClient,
@@ -218,6 +220,8 @@ export async function getCircuitLeagueDetail(
           results_on: resultsDateOf(c.starts_at)
         }))
     })),
+    // The add/drop windows of the enabled events, for the schedule timeline.
+    waiver_windows: leagueWaiverWindows(listScoringOccasions(ceremonies), enabled.keys()),
     categories: categories.map((c) => ({
       id: c.id,
       code: c.code,

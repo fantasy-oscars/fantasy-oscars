@@ -341,6 +341,8 @@ export type CircuitLeagueDetail = {
   league: { id: number; code: string; name: string };
   events: CircuitLeagueEvent[];
   categories: CircuitLeagueCategory[];
+  /** Add/drop windows of the enabled events, derived from their dates. */
+  waiver_windows: CircuitWaiverWindow[];
   members: CircuitLeagueMember[];
   viewer: { is_league_member: boolean; is_member: boolean; can_manage: boolean };
 };
