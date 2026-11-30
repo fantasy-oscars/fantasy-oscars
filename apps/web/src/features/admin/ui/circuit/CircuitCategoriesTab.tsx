@@ -4,11 +4,8 @@ import { SortableContext, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { Box, Button, Group, Select, Text } from "@ui";
 import { EmptyState } from "@/primitives";
 import { useReorderSensors } from "@/shared/dnd/useReorderSensors";
-import {
-  circuitCategoryIconOptions,
-  circuitCategoryKindLabel,
-  moveInOrder
-} from "@/decisions/admin/circuit";
+import { formatCircuitIcon } from "@fantasy-oscars/shared";
+import { circuitCategoryKindLabel, moveInOrder } from "@/decisions/admin/circuit";
 import { DraftCategoryIcon } from "@/shared/nominee/DraftCategoryIcon";
 import type {
   CircuitCategory,
@@ -119,7 +116,8 @@ function CategoryRow(props: {
 /**
  * The Circuit's categories: a flat list, reordered by drag and drop or the
  * move buttons. Adding one copies a category template's name, icon and kind;
- * the icon can then be changed to any template icon no other category uses.
+ * the icon can then be changed to any template icon, plain or inverted, and
+ * categories may share one.
  */
 export function CircuitCategoriesTab(props: {
   categories: CircuitCategory[];
@@ -135,6 +133,7 @@ export function CircuitCategoriesTab(props: {
   const [renaming, setRenaming] = useState<number | null>(null);
   const [iconFor, setIconFor] = useState<CircuitCategory | null>(null);
   const [iconChoice, setIconChoice] = useState<string | null>(null);
+  const [variantChoice, setVariantChoice] = useState<"default" | "inverted">("default");
   // The order shown while a reorder saves, so the row does not jump back.
   const [pending, setPending] = useState<number[] | null>(null);
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -164,11 +163,14 @@ export function CircuitCategoriesTab(props: {
   function openIcon(category: CircuitCategory) {
     setIconFor(category);
     setIconChoice(category.icon_code);
+    setVariantChoice(category.icon_variant === "inverted" ? "inverted" : "default");
   }
 
   async function submitIcon() {
     if (!iconFor || !iconChoice) return;
-    if (await actions.setIcon(iconFor.id, iconChoice)) setIconFor(null);
+    if (await actions.setIcon(iconFor.id, formatCircuitIcon(iconChoice, variantChoice))) {
+      setIconFor(null);
+    }
   }
 
   async function submitAdd() {
@@ -251,17 +253,20 @@ export function CircuitCategoriesTab(props: {
         title={iconFor ? `Icon for ${iconFor.name}` : "Icon"}
         submitLabel="Save icon"
         canSubmit={
-          !disabled && iconChoice !== null && iconChoice !== (iconFor?.icon_code ?? null)
+          !disabled &&
+          iconChoice !== null &&
+          (iconChoice !== (iconFor?.icon_code ?? null) ||
+            variantChoice !==
+              (iconFor?.icon_variant === "inverted" ? "inverted" : "default"))
         }
         onClose={() => setIconFor(null)}
         onSubmit={() => void submitIcon()}
       >
         <Group gap="sm" wrap="nowrap" align="flex-end">
-          <DraftCategoryIcon icon={iconChoice ?? ""} variant="default" />
+          <DraftCategoryIcon icon={iconChoice ?? ""} variant={variantChoice} />
           <Select
             flex={1}
             label="Icon"
-            description="Season pills show a category only by its icon, so each category needs its own."
             placeholder="Choose an icon"
             value={iconChoice}
             onChange={setIconChoice}
@@ -269,11 +274,22 @@ export function CircuitCategoriesTab(props: {
             data-autofocus
             nothingFoundMessage="No matching icons"
             comboboxProps={{ withinPortal: true }}
-            data={
-              iconFor ? circuitCategoryIconOptions(iconCodes, categories, iconFor.id) : []
-            }
+            data={iconCodes.map((code) => ({ value: code, label: code }))}
           />
         </Group>
+        <Select
+          mt="sm"
+          label="Icon variant"
+          description="Inverted draws the icon reversed, as supporting acting categories do in ceremonies."
+          value={variantChoice}
+          onChange={(v) => setVariantChoice(v === "inverted" ? "inverted" : "default")}
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: true }}
+          data={[
+            { value: "default", label: "Default" },
+            { value: "inverted", label: "Inverted" }
+          ]}
+        />
       </CircuitFormModal>
     </Box>
   );

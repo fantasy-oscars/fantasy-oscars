@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { parseCircuitIcon } from "../circuitIcon.js";
 import { positiveIdString, positiveIdValue } from "./common.js";
 
 /*
@@ -204,9 +205,25 @@ export const adminCircuitCategoryUpdateBody = z.object({
   name: requiredText("Name is required")
 });
 
-/** A Circuit category's icon, by icon code (one of the template icons). */
+/**
+ * A Circuit category's icon: a base icon code plus optional modifiers, such as
+ * `person` or `person:inverted` (see `parseCircuitIcon`). Whether the base
+ * code is a template icon is checked against the icon table.
+ */
 export const adminCircuitCategoryIconBody = z.object({
-  icon: requiredText("Choose an icon")
+  icon: z.unknown().transform((v, ctx) => {
+    const text = typeof v === "string" ? v.trim() : "";
+    if (!text) {
+      ctx.addIssue({ code: "custom", message: "Choose an icon" });
+      return z.NEVER;
+    }
+    const parsed = parseCircuitIcon(text);
+    if (!parsed.ok) {
+      ctx.addIssue({ code: "custom", message: parsed.message });
+      return z.NEVER;
+    }
+    return text;
+  })
 });
 
 export const adminCircuitCategoryOrderBody = z.object({

@@ -1,3 +1,8 @@
+import {
+  circuitIconVariant,
+  formatCircuitIcon,
+  parseCircuitIcon
+} from "@fantasy-oscars/shared";
 import type { Pool } from "pg";
 import { type DbClient, runInTransaction } from "../../data/db.js";
 import {
@@ -106,30 +111,31 @@ export async function renameCategory(
 }
 
 /**
- * Sets a category's icon from the template icons. Categories of one Circuit
- * never share an icon, since the icon is a season pill's only category cue.
+ * Sets a category's icon from an icon string: a template icon's code plus
+ * optional modifiers, joined by colons (`person`, `person:inverted`; see
+ * `parseCircuitIcon`). The base code is stored as `icon_id` and the modifiers
+ * as `icon_variant`. Categories of one Circuit may share an icon, so the admin
+ * decides whether two categories look alike. An unknown base code, unknown
+ * modifier or malformed string is a field error on `icon`.
  */
 export async function setCategoryIcon(
   pool: Pool,
   actor: Actor,
   input: { circuitId: number; categoryId: number; icon: string }
 ) {
+  const parsed = parseCircuitIcon(input.icon);
+  if (!parsed.ok) throw validationError(parsed.message, ["icon"]);
   const result = await runInTransaction(pool, async (tx) => {
     const circuit = await lockEditableCircuit(tx, input.circuitId);
     const before = await requireCategory(tx, input.circuitId, input.categoryId);
-    const iconId = await findIconIdByCode(tx, input.icon);
+    const iconId = await findIconIdByCode(tx, parsed.base);
     if (iconId === null) throw validationError("Choose one of the icons", ["icon"]);
-    const holder = (await listCircuitCategories(tx, input.circuitId)).find(
-      (c) => c.id !== input.categoryId && c.icon_id === iconId
-    );
-    if (holder) {
-      throw new AppError(
-        "CIRCUIT_CATEGORY_ICON_TAKEN",
-        409,
-        `${holder.name} already uses this icon; choose another`
-      );
-    }
-    await setCircuitCategoryIcon(tx, { ...input, iconId });
+    await setCircuitCategoryIcon(tx, {
+      circuitId: input.circuitId,
+      categoryId: input.categoryId,
+      iconId,
+      iconVariant: circuitIconVariant(parsed.modifiers)
+    });
     return {
       circuit,
       before,
@@ -141,8 +147,10 @@ export async function setCategoryIcon(
     target_id: input.circuitId,
     meta: {
       circuit_category_id: input.categoryId,
-      icon: input.icon,
-      previous_icon: result.before.icon_code,
+      icon: formatCircuitIcon(parsed.base, circuitIconVariant(parsed.modifiers)),
+      previous_icon: result.before.icon_code
+        ? formatCircuitIcon(result.before.icon_code, result.before.icon_variant)
+        : null,
       circuit_status: result.circuit.status
     }
   });

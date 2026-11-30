@@ -17,7 +17,16 @@ const report: ReadinessInput = {
     categories_without_ceremony: [{ id: 9, name: "Animated" }],
     categories_without_icon: [{ id: 9, name: "Animated" }],
     shared_icons: [
-      { icon_code: "movie", categories: [{ name: "Picture" }, { name: "Director" }] }
+      {
+        icon_code: "movie",
+        icon_variant: "default",
+        categories: [{ name: "Picture" }, { name: "Director" }]
+      },
+      {
+        icon_code: "person",
+        icon_variant: "inverted",
+        categories: [{ name: "Supporting Actor" }, { name: "Supporting Actress" }]
+      }
     ]
   },
   coverage: {
@@ -82,7 +91,11 @@ describe("readinessIconFlags", () => {
         key: "no-icon-9",
         text: "Animated has no icon, so its pills show the neutral trophy"
       },
-      { key: "shared-icon-movie", text: "Picture, Director share the icon movie" }
+      { key: "shared-icon-movie", text: "Picture, Director share the icon movie" },
+      {
+        key: "shared-icon-person:inverted",
+        text: "Supporting Actor, Supporting Actress share the icon person:inverted"
+      }
     ]);
     expect(readinessTodos(report).map((t) => t.text)).not.toContain(
       "Animated has no icon, so its pills show the neutral trophy"
