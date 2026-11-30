@@ -85,6 +85,15 @@ export function circuitRulesPath(input: {
   return `${circuitLeaguePath(input)}/rules`;
 }
 
+/** The timeline of a league's season: scoring days and the add/drop windows they open. */
+export function circuitTimelinePath(input: {
+  leagueId: number;
+  leagueName?: string | null;
+  circuitLeagueId: number;
+}): string {
+  return `${circuitLeaguePath(input)}/timeline`;
+}
+
 /** Waiver claims, priority, chips and results of a league's season. */
 export function circuitWaiversPath(input: {
   leagueId: number;

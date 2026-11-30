@@ -103,6 +103,10 @@ const CircuitRulesPage = lazyPage(
   () => import("./pages/CircuitRulesPage"),
   "CircuitRulesPage"
 );
+const CircuitTimelinePage = lazyPage(
+  () => import("./pages/CircuitTimelinePage"),
+  "CircuitTimelinePage"
+);
 const CircuitStandingsPage = lazyPage(
   () => import("./pages/CircuitStandingsPage"),
   "CircuitStandingsPage"
@@ -344,6 +348,16 @@ function RoutesConfig() {
             <RequireAuth>
               <LazyRoute>
                 <CircuitRulesPage />
+              </LazyRoute>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leagues/:leagueId/:leagueSlug/seasons/full/:fullSeasonId/timeline"
+          element={
+            <RequireAuth>
+              <LazyRoute>
+                <CircuitTimelinePage />
               </LazyRoute>
             </RequireAuth>
           }

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  circuitLeagueTimelineInput,
-  parseCircuitLeagueTab
-} from "@/decisions/circuitLeagueSchedule";
+import { circuitLeagueTimelineInput } from "@/decisions/circuitLeagueSchedule";
 import { circuitLeagueDetail } from "../circuitLeagues/fixtures";
 
 describe("circuitLeagueTimelineInput", () => {
@@ -34,14 +31,5 @@ describe("circuitLeagueTimelineInput", () => {
     const { ceremonies, occasions } = circuitLeagueTimelineInput(events);
     expect(ceremonies.map((c) => c.ceremony_id)).toEqual([1]);
     expect(occasions.map((o) => o.ceremony_id)).toEqual([1, 1]);
-  });
-});
-
-describe("parseCircuitLeagueTab", () => {
-  it("reads the timeline and falls back to the season", () => {
-    expect(parseCircuitLeagueTab("timeline")).toBe("timeline");
-    expect(parseCircuitLeagueTab("season")).toBe("season");
-    expect(parseCircuitLeagueTab("other")).toBe("season");
-    expect(parseCircuitLeagueTab(null)).toBe("season");
   });
 });

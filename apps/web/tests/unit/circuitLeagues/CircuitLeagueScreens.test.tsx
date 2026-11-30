@@ -329,15 +329,16 @@ describe("full season page tiles", () => {
         .map((l) => l.getAttribute("href"))
     ).toEqual([
       "/leagues/3/film-club/seasons/full/4/draft",
+      "/leagues/3/film-club/seasons/full/4/timeline",
       "/leagues/3/film-club/seasons/full/4/rules"
     ]);
   });
 
-  it("offers six tiles in season, each named by its title and described by its line", () => {
+  it("offers seven tiles in season, each named by its title and described by its line", () => {
     const nav = renderTiles("IN_SEASON");
     const links = within(nav).getAllByRole("link");
-    expect(links).toHaveLength(6);
-    expect(within(nav).getAllByRole("listitem")).toHaveLength(6);
+    expect(links).toHaveLength(7);
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(7);
     const waivers = within(nav).getByRole("link", { name: "Waivers" });
     expect(waivers.getAttribute("href")).toBe(
       "/leagues/3/film-club/seasons/full/4/waivers"
@@ -348,6 +349,9 @@ describe("full season page tiles", () => {
       "Claims, priority and results."
     );
     expect(within(nav).getByRole("link", { name: "Standings" })).toBeTruthy();
+    expect(within(nav).getByRole("link", { name: "Timeline" }).getAttribute("href")).toBe(
+      "/leagues/3/film-club/seasons/full/4/timeline"
+    );
     expect(
       within(screen.getByRole("banner")).queryByRole("link", { name: "Standings" })
     ).toBeNull();
@@ -630,74 +634,5 @@ describe("full season invites", () => {
       within(dialog).getByRole("button", { name: "Revoke invite: For Jo" })
     );
     expect(state.revoke).toHaveBeenCalledWith(8);
-  });
-});
-
-describe("full season page timeline tab", () => {
-  function renderTab(
-    detail: CircuitLeagueDetail,
-    tab: "season" | "timeline",
-    onTabChange: (tab: "season" | "timeline") => void = vi.fn()
-  ) {
-    wrap(
-      <ConfirmProvider>
-        <CircuitLeagueScreen
-          view={{
-            state: "ready",
-            detail,
-            settings: fullSeasonSettingsFrom(detail),
-            editable: circuitLeagueEditable(detail.circuit_league.status)
-          }}
-          tab={tab}
-          onTabChange={onTabChange}
-          acting={false}
-          memberStatus={null}
-          lockStatus={null}
-          onSaveArea={vi.fn()}
-          onJoin={vi.fn()}
-          onLeave={vi.fn()}
-          onInitialize={vi.fn()}
-        />
-      </ConfirmProvider>
-    );
-  }
-
-  it("offers the timeline beside the season and asks to switch to it", () => {
-    const onTabChange = vi.fn();
-    renderTab(circuitLeagueDetail(), "season", onTabChange);
-    expect(screen.getByRole("region", { name: "Season settings" })).toBeTruthy();
-    expect(screen.queryByText("Scoring days")).toBeNull();
-    fireEvent.click(screen.getByRole("radio", { name: "Timeline" }));
-    expect(onTabChange).toHaveBeenCalledWith("timeline");
-  });
-
-  it("shows the season's dated days, its windows, a break and the undated ceremony", () => {
-    renderTab(circuitLeagueDetail(), "timeline");
-    expect(screen.queryByRole("region", { name: "Season settings" })).toBeNull();
-    expect(screen.getByText("Scoring days")).toBeTruthy();
-    expect(screen.getByText("Add/drop windows")).toBeTruthy();
-    expect(screen.getByText("Golden Reel 2027 · Nominations")).toBeTruthy();
-    expect(screen.getByText("Golden Reel 2027 · Ceremony")).toBeTruthy();
-    expect(screen.getByText("31 days later")).toBeTruthy();
-    expect(screen.getAllByText(/Add\/drop window$/)).toHaveLength(3);
-    expect(screen.getByRole("heading", { name: "Needs dates" })).toBeTruthy();
-    expect(screen.getByText("Actors Guild · Guild Awards")).toBeTruthy();
-    // Read-only: no controls beyond the tab switch.
-    expect(screen.queryByRole("button", { name: /^Edit/ })).toBeNull();
-  });
-
-  it("leaves a disabled event off the timeline", () => {
-    const detail = circuitLeagueDetail();
-    detail.events[0]!.enabled = false;
-    renderTab({ ...detail, waiver_windows: [] }, "timeline");
-    expect(screen.queryByText(/Golden Reel 2027/)).toBeNull();
-    expect(screen.getByText("Directors Guild · Nominations")).toBeTruthy();
-  });
-
-  it("says so when no ceremony has dates", () => {
-    const detail = circuitLeagueDetail();
-    for (const event of detail.events) event.ceremonies = [];
-    renderTab({ ...detail, waiver_windows: [] }, "timeline");
-    expect(screen.getByText("No ceremonies yet.")).toBeTruthy();
   });
 });

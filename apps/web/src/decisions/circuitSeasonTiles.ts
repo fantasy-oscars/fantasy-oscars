@@ -11,7 +11,7 @@ import { circuitWaiversVisible } from "./circuitWaivers";
  */
 
 export type CircuitSeasonTileKey =
-  "draft" | "roster" | "transactions" | "waivers" | "standings" | "rules";
+  "draft" | "roster" | "transactions" | "waivers" | "standings" | "timeline" | "rules";
 
 export type CircuitSeasonTile = {
   key: CircuitSeasonTileKey;
@@ -114,6 +114,12 @@ export function circuitSeasonTiles(input: {
       note: null
     });
   }
+  tiles.push({
+    key: "timeline",
+    title: "Timeline",
+    description: "Scoring days and the add/drop windows they open.",
+    note: null
+  });
   tiles.push({
     key: "rules",
     title: "Rules",

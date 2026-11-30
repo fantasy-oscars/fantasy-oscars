@@ -714,6 +714,15 @@ export const SCREENS: ScreenDef[] = [
     fullPage: true
   },
   {
+    // The season's timeline: scoring days beside the add/drop windows they open.
+    id: "circuit-timeline",
+    persona: "casey",
+    path: (s) =>
+      `/leagues/${s.leagues.second}/weekend-cinephiles/seasons/full/${s.circuitLeagues.inSeason}/timeline`,
+    ready: { selector: ".schedule-timelineDay" },
+    fullPage: true
+  },
+  {
     // A finished season's Guild Awards points by player: jo's dropped pick dashed.
     id: "circuit-points-player",
     persona: "drew",
