@@ -323,6 +323,10 @@ Once the draft has finished, the season page links to `…/seasons/full/:fullSea
 - **Ceremony points**: each member in order of their points at that ceremony, with the picks that scored and whether for a nomination or a win.
 - **Live updates**: members connect to `/circuits`; a `score:update`, or a reconnect, refetches the standings and every ceremony breakdown.
 
+### Timeline screen (web)
+
+Every season page has a Timeline tile to `…/seasons/full/:fullSeasonId/timeline`, beside Rules. It shows the season's enabled events' ceremonies and the add/drop windows they open, read from `GET /circuit-leagues/:id`. Code is `decisions/circuitLeagueSchedule.ts` (`circuitLeagueTimelineInput`), `orchestration/circuitTimeline.ts` and `CircuitTimelineScreen`. The old `?tab=timeline` on the season page is gone.
+
 ### Rules screen (web)
 
 Every season page has a Rules button to `…/seasons/full/:fullSeasonId/rules`, readable by anyone who can see the league. It states the two conventions players cannot infer: the ownership instant (midnight Pacific at the start of the announcement day) and the window rule (free agency closes when a scoring day opens a window and reopens at midnight Pacific after its last day; drops are always allowed). Then it lists the league's own settings from `GET /circuit-leagues/:id`, never the defaults: the enabled events with weights and their ceremonies' dates, the events not counted, points per nomination and per win, roster size, and each category's weight and limit. Code is `decisions/circuitRules.ts` (the fixed wording and `circuitRulesFrom`), `orchestration/circuitRules.ts` and `CircuitRulesScreen`.

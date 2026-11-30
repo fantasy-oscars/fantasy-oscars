@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
-import { parseCircuitLeagueTab } from "@/decisions/circuitLeagueSchedule";
+import { useParams } from "react-router-dom";
 import { useCircuitLeagueOrchestration } from "@/orchestration/circuitLeague";
 import { useCircuitInvitesOrchestration } from "@/orchestration/circuitInvites";
 import { CircuitLeagueScreen } from "@/features/circuitLeagues/screens/CircuitLeagueScreen";
@@ -8,7 +7,6 @@ import { CircuitLeagueScreen } from "@/features/circuitLeagues/screens/CircuitLe
 export function CircuitLeaguePage() {
   const { fullSeasonId: circuitLeagueId } = useParams();
   const id = Number(circuitLeagueId);
-  const [search, setSearch] = useSearchParams();
   const o = useCircuitLeagueOrchestration({ circuitLeagueId: id });
   const [invitesOpen, setInvitesOpen] = useState(false);
   const canInvite =
@@ -21,18 +19,6 @@ export function CircuitLeaguePage() {
   return (
     <CircuitLeagueScreen
       view={o.view}
-      tab={parseCircuitLeagueTab(search.get("tab"))}
-      onTabChange={(next) =>
-        setSearch(
-          (prev) => {
-            const params = new URLSearchParams(prev);
-            if (next === "season") params.delete("tab");
-            else params.set("tab", next);
-            return params;
-          },
-          { replace: true }
-        )
-      }
       addDrop={o.addDrop}
       passPicks={o.passPicks}
       acting={o.acting}

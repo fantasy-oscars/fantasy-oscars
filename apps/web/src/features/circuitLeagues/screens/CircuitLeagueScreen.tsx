@@ -1,15 +1,10 @@
 import { Link } from "react-router-dom";
-import { Box, Button, Group, SegmentedControl, Skeleton, Stack, Text, Title } from "@ui";
+import { Box, Button, Group, Skeleton, Stack, Text, Title } from "@ui";
 import type { AreaSaveResult, CircuitLeagueView } from "@/orchestration/circuitLeague";
 import type { CircuitInvitesState } from "@/orchestration/circuitInvites";
 import type { FullSeasonSettings, SettingsArea } from "@/decisions/fullSeasonSettings";
 import { circuitLeagueStatusLabel } from "@/decisions/circuitLeague";
 import { comingSoonNote } from "@/decisions/goLive";
-import {
-  CIRCUIT_LEAGUE_TABS,
-  circuitLeagueTimelineInput,
-  type CircuitLeagueTab
-} from "@/decisions/circuitLeagueSchedule";
 import {
   circuitSeasonTiles,
   type CircuitSeasonTileKey
@@ -22,6 +17,7 @@ import {
   circuitRosterPath,
   circuitRulesPath,
   circuitStandingsPath,
+  circuitTimelinePath,
   circuitTransactionsPath,
   circuitWaiversPath,
   leaguePath
@@ -29,10 +25,6 @@ import {
 import { PageError } from "@/shared/page-state";
 import { StatusPill } from "@/shared/pills";
 import { StandardCard } from "@/primitives";
-import {
-  CircuitTimeline,
-  type CircuitTimelineCopy
-} from "@/shared/circuit/CircuitTimeline";
 import { CircuitInvitesModal } from "@/features/circuitLeagues/ui/CircuitInvitesModal";
 import { CircuitLeagueMembersSection } from "@/features/circuitLeagues/ui/CircuitLeagueMembersSection";
 import { CircuitLeagueMembershipBar } from "@/features/circuitLeagues/ui/CircuitLeagueMembershipBar";
@@ -44,13 +36,6 @@ import { FullSeasonSettingsSection } from "./FullSeasonSettingsSection";
 import "@/primitives/baseline.css";
 
 const ADD_DROP_NOTE_ID = "full-season-add-drop-note";
-
-const TIMELINE_COPY: CircuitTimelineCopy = {
-  intro:
-    "Scoring days on the left. On the right, the add/drop windows they open. Windows resolve at midnight Pacific time after their last day.",
-  windowsHeading: "Add/drop windows",
-  noDates: "No dates yet. They appear once the ceremonies have them."
-};
 
 function CircuitLeagueSkeleton() {
   return (
@@ -86,9 +71,6 @@ export function CircuitLeagueScreen(props: {
   addDrop?: CircuitAddDropTarget | null;
   /** The viewer's unused priority passes by pick, for the Waivers tile. */
   passPicks?: number[];
-  /** The tab shown; the season by default. */
-  tab?: CircuitLeagueTab;
-  onTabChange?: (tab: CircuitLeagueTab) => void;
   acting: boolean;
   memberStatus: ApiResult | null;
   lockStatus: ApiResult | null;
@@ -105,7 +87,6 @@ export function CircuitLeagueScreen(props: {
   onInitialize: () => void;
 }) {
   const { view, invites } = props;
-  const tab = props.tab ?? "season";
 
   if (view.state === "loading") return <CircuitLeagueSkeleton />;
   if (view.state === "error") {
@@ -149,9 +130,9 @@ export function CircuitLeagueScreen(props: {
     transactions: circuitTransactionsPath(link),
     waivers: circuitWaiversPath(link),
     standings: circuitStandingsPath(link),
+    timeline: circuitTimelinePath(link),
     rules: circuitRulesPath(link)
   };
-  const timeline = circuitLeagueTimelineInput(detail.events);
   const tiles = circuitSeasonTiles({
     status: detail.circuit_league.status,
     isMember: viewer.is_member,
@@ -225,47 +206,24 @@ export function CircuitLeagueScreen(props: {
             onLeave={props.onLeave}
           />
 
-          <SegmentedControl
-            aria-label="Show season"
-            className="circuit-boardToggle"
-            value={tab}
-            onChange={(v: string) =>
-              props.onTabChange?.(v === "timeline" ? "timeline" : "season")
-            }
-            data={CIRCUIT_LEAGUE_TABS}
-          />
+          <SeasonTiles tiles={tiles} />
 
-          {tab === "timeline" ? (
-            <StandardCard>
-              <CircuitTimeline
-                ceremonies={timeline.ceremonies}
-                occasions={timeline.occasions}
-                windows={detail.waiver_windows}
-                copy={TIMELINE_COPY}
-              />
-            </StandardCard>
-          ) : (
-            <>
-              <SeasonTiles tiles={tiles} />
-
-              <Box className="baseline-grid2Wide">
-                <FullSeasonSettingsSection
-                  detail={detail}
-                  settings={settings}
-                  onSave={props.onSaveArea}
-                />
-                <CircuitLeagueMembersSection
-                  members={detail.members}
-                  open={editable.all}
-                  canManage={viewer.can_manage}
-                  acting={props.acting}
-                  lockStatus={props.lockStatus}
-                  onInvite={props.invites?.onOpen}
-                  onInitialize={props.onInitialize}
-                />
-              </Box>
-            </>
-          )}
+          <Box className="baseline-grid2Wide">
+            <FullSeasonSettingsSection
+              detail={detail}
+              settings={settings}
+              onSave={props.onSaveArea}
+            />
+            <CircuitLeagueMembersSection
+              members={detail.members}
+              open={editable.all}
+              canManage={viewer.can_manage}
+              acting={props.acting}
+              lockStatus={props.lockStatus}
+              onInvite={props.invites?.onOpen}
+              onInitialize={props.onInitialize}
+            />
+          </Box>
           {invites && viewer.can_manage && editable.all ? (
             <CircuitInvitesModal
               opened={invites.open}

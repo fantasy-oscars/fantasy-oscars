@@ -38,15 +38,3 @@ export function circuitLeagueTimelineInput(
   }
   return { ceremonies, occasions };
 }
-
-export type CircuitLeagueTab = "season" | "timeline";
-
-export const CIRCUIT_LEAGUE_TABS: Array<{ value: CircuitLeagueTab; label: string }> = [
-  { value: "season", label: "Season" },
-  { value: "timeline", label: "Timeline" }
-];
-
-/** The tab named in the URL; anything else is the season. */
-export function parseCircuitLeagueTab(raw: string | null | undefined): CircuitLeagueTab {
-  return raw === "timeline" ? "timeline" : "season";
-}
