@@ -22,7 +22,7 @@ ENV VITE_API_BASE=$VITE_API_BASE
 RUN pnpm --filter @fantasy-oscars/shared build \
  && pnpm --filter @fantasy-oscars/web build
 
-FROM caddy:2.11.7-alpine AS runtime
+FROM caddy:2.11.9-alpine AS runtime
 LABEL org.opencontainers.image.source="https://github.com/fantasy-oscars/fantasy-oscars"
 COPY --from=build /repo/apps/web/dist /srv
 COPY infra/Caddyfile /etc/caddy/Caddyfile
