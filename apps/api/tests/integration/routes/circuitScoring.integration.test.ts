@@ -400,7 +400,7 @@ describe("circuit scoring ledger", () => {
     expect(await ledger()).toEqual([]);
   });
 
-  it("allows display-only contributor edits after opening while keeping associations locked", async () => {
+  it("allows display contributor associations after opening in film-grain categories", async () => {
     await own(alice, selectionId, DRAFTED);
     const nominationId = await nominate(filmId);
     const person = await insertPerson(db.pool);
@@ -431,6 +431,17 @@ describe("circuit scoring ledger", () => {
       started_at: DRAFTED
     });
 
+    const listed = await send("get", `/admin/ceremonies/${ceremonyId}/nominations`);
+    const listedNomination = (
+      listed.body as {
+        nominations: Array<{
+          id: number;
+          has_acting_circuit_mapping: boolean;
+        }>;
+      }
+    ).nominations.find((row) => row.id === nominationId);
+    expect(listedNomination?.has_acting_circuit_mapping).toBe(false);
+
     const updated = await send(
       "patch",
       `/admin/nominations/${nominationId}/contributors/${contributorId}`,
@@ -459,22 +470,80 @@ describe("circuit scoring ledger", () => {
     });
     expect(await ledger()).toEqual(scoreBefore);
 
+    const otherPerson = await insertPerson(db.pool);
     const addedAfterOpen = await send(
       "post",
       `/admin/nominations/${nominationId}/contributors`,
-      { person_id: person.id }
+      { person_id: otherPerson.id }
     );
-    expect(addedAfterOpen.status).toBe(409);
-    expect((addedAfterOpen.body as { error: { code: string } }).error.code).toBe(
-      "CEREMONY_CONTENT_LOCKED"
-    );
+    expect(addedAfterOpen.status).toBe(201);
+    const addedContributorId = (
+      addedAfterOpen.body as { nomination_contributor_id: number }
+    ).nomination_contributor_id;
+    expect(await ledger()).toEqual(scoreBefore);
 
     const removedAfterOpen = await send(
       "delete",
-      `/admin/nominations/${nominationId}/contributors/${contributorId}`
+      `/admin/nominations/${nominationId}/contributors/${addedContributorId}`
     );
-    expect(removedAfterOpen.status).toBe(409);
-    expect((removedAfterOpen.body as { error: { code: string } }).error.code).toBe(
+    expect(removedAfterOpen.status).toBe(200);
+    expect(await ledger()).toEqual(scoreBefore);
+  });
+
+  it("locks contributor associations after opening when a Circuit category uses person matching", async () => {
+    const actor = await db.pool.query<{ id: number }>(
+      `INSERT INTO circuit_category (circuit_id, code, name, kind, sort_index)
+       VALUES ($1, 'actor', 'Actor', 'ACTING', 1) RETURNING id::int`,
+      [circuitId]
+    );
+    const actingEdition = await insertCategoryEdition(db.pool, {
+      ceremony_id: ceremonyId,
+      unit_kind: "PERFORMANCE"
+    });
+    await db.pool.query(
+      `INSERT INTO circuit_mapping (circuit_id, category_edition_id, circuit_category_id)
+       VALUES ($1, $2, $3)`,
+      [circuitId, actingEdition.id, actor.rows[0]!.id]
+    );
+    const nomination = await insertNomination(db.pool, {
+      category_edition_id: actingEdition.id,
+      film_id: filmId
+    });
+    await db.pool.query(`UPDATE ceremony SET status = 'ACTIVE' WHERE id = $1`, [
+      ceremonyId
+    ]);
+
+    const listed = await send("get", `/admin/ceremonies/${ceremonyId}/nominations`);
+    const listedNomination = (
+      listed.body as {
+        nominations: Array<{
+          id: number;
+          has_acting_circuit_mapping: boolean;
+        }>;
+      }
+    ).nominations.find((row) => row.id === nomination.id);
+    expect(listedNomination?.has_acting_circuit_mapping).toBe(true);
+
+    const person = await insertPerson(db.pool);
+    const { rows: contributorRows } = await db.pool.query<{ id: number }>(
+      `INSERT INTO nomination_contributor (nomination_id, person_id, role_label, sort_order)
+       VALUES ($1, $2, 'Actor', 0)
+       RETURNING id::int`,
+      [nomination.id, person.id]
+    );
+    const added = await send("post", `/admin/nominations/${nomination.id}/contributors`, {
+      person_id: person.id
+    });
+    expect(added.status).toBe(409);
+    expect((added.body as { error: { code: string } }).error.code).toBe(
+      "CEREMONY_CONTENT_LOCKED"
+    );
+    const removed = await send(
+      "delete",
+      `/admin/nominations/${nomination.id}/contributors/${contributorRows[0]!.id}`
+    );
+    expect(removed.status).toBe(409);
+    expect((removed.body as { error: { code: string } }).error.code).toBe(
       "CEREMONY_CONTENT_LOCKED"
     );
   });

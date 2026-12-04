@@ -19,6 +19,7 @@ const nominations = [
     id: 1,
     display_film_id: 10,
     film_title: "Film X",
+    has_acting_circuit_mapping: false,
     contributors: [
       {
         nomination_contributor_id: 11,
@@ -30,14 +31,20 @@ const nominations = [
       }
     ]
   },
-  { id: 2, display_film_id: 20, film_title: "Film Y", contributors: [] }
+  {
+    id: 2,
+    display_film_id: 20,
+    film_title: "Film Y",
+    has_acting_circuit_mapping: true,
+    contributors: []
+  }
 ];
 
 // Mirrors the screen wiring: the trigger sets the nomination id and the open flag in the
 // same update, and the modal has not been opened before the first click.
 function Harness(props: {
   getFilmCredits?: (tmdbId: number) => Promise<unknown>;
-  displayOnlyContributors?: boolean;
+  isCeremonyOpen?: boolean;
   onAddContributor?: (
     nominationId: number,
     input: {
@@ -67,7 +74,7 @@ function Harness(props: {
       ))}
       <NominationEditModal
         opened={open}
-        displayOnlyContributors={props.displayOnlyContributors ?? false}
+        isCeremonyOpen={props.isCeremonyOpen ?? false}
         nomination={nominations.find((n) => n.id === editingId) ?? null}
         films={[
           { id: 10, title: "Film X", tmdb_id: 100 },
@@ -235,28 +242,46 @@ describe("<NominationEditModal />", () => {
     );
   });
 
-  it("allows display overrides but hides contributor and film linking after opening", async () => {
+  it("keeps film-category contributor controls available but locks TMDB links after opening", async () => {
     const user = userEvent.setup();
-    render(<Harness displayOnlyContributors />);
+    render(<Harness isCeremonyOpen />);
 
     await user.click(screen.getByRole("button", { name: "Edit 1" }));
     await screen.findByRole("dialog");
 
+    expect(screen.getByText(/does not use Circuit person matching/)).toBeInTheDocument();
+    const addContributorInput = screen.getByRole("textbox", { name: "Add contributor" });
+    expect(addContributorInput).toBeInTheDocument();
+    await user.type(addContributorInput, "Director");
+    expect(addContributorInput).toHaveValue("Director");
     expect(
-      screen.getByText(/Only display name, role, and photo overrides can be changed/)
+      screen.getByRole("button", { name: "Remove contributor" })
     ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Link contributor to TMDB" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Link film to TMDB" })).toBeNull();
     expect(
       screen.getByRole("button", { name: "Contributor display settings" })
     ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Remove contributor" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Link contributor to TMDB" })).toBeNull();
-    expect(screen.queryByRole("textbox", { name: "Add contributor" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Link film to TMDB" })).toBeNull();
 
     await user.click(
       screen.getByRole("button", { name: "Contributor display settings" })
     );
-    expect(screen.getByRole("textbox", { name: "Display name override" })).toBeVisible();
-    expect(screen.getByRole("button", { name: "Save display settings" })).toBeVisible();
+    expect(
+      screen.getByRole("textbox", { name: "Display name override" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Save display settings" })
+    ).toBeInTheDocument();
+  });
+
+  it("keeps contributor associations locked when the Circuit category uses person matching", async () => {
+    const user = userEvent.setup();
+    render(<Harness isCeremonyOpen />);
+
+    await user.click(screen.getByRole("button", { name: "Edit 2" }));
+    await screen.findByRole("dialog");
+
+    expect(screen.getByText(/affects Circuit person matching/)).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Add contributor" })).toBeNull();
   });
 });

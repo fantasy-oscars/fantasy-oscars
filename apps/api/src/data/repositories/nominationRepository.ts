@@ -1,4 +1,5 @@
 import { DbClient, query } from "../db.js";
+import { listActingMappedCategoryEditionIds } from "./circuitRepository.js";
 
 export type NominationWithDisplay = {
   id: number;
@@ -32,6 +33,7 @@ export type NominationWithDisplay = {
     avatar_person_id_override?: number | null;
     sort_order: number;
   }>;
+  has_acting_circuit_mapping?: boolean;
   status?: "ACTIVE" | "REVOKED" | "REPLACED";
   replaced_by_nomination_id?: number | null;
 };
@@ -168,6 +170,17 @@ export async function listNominationsForCeremony(
      ORDER BY n.category_edition_id, n.sort_order ASC, n.id ASC`,
     [ceremonyId]
   );
+
+  const actingMappedCategoryEditionIds = new Set(
+    await listActingMappedCategoryEditionIds(client, [
+      ...new Set(rows.map((row) => row.category_edition_id))
+    ])
+  );
+  for (const row of rows) {
+    row.has_acting_circuit_mapping = actingMappedCategoryEditionIds.has(
+      row.category_edition_id
+    );
+  }
 
   // Best-effort: infer missing cast roles from stored film TMDB credits.
   const perfRows = rows.filter(
