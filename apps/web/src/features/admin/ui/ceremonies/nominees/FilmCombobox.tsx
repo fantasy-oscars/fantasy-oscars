@@ -42,8 +42,9 @@ export function FilmCombobox(props: {
   const combobox = useCombobox({
     onDropdownClose: () => combobox.resetSelectedOption()
   });
-  const [mode, setMode] = useState<"local" | "tmdb">("local");
+  const [mode, setMode] = useState<"local" | "tmdb">("tmdb");
   const [tmdbLoading, setTmdbLoading] = useState(false);
+  const [tmdbError, setTmdbError] = useState<string | null>(null);
   const [tmdbResults, setTmdbResults] = useState<
     Array<{
       tmdb_id: number;
@@ -59,7 +60,7 @@ export function FilmCombobox(props: {
 
   useEffect(() => {
     if (value.trim()) return;
-    setMode("local");
+    setMode("tmdb");
     setTmdbResults([]);
     setTmdbLoading(false);
   }, [value]);
@@ -68,17 +69,20 @@ export function FilmCombobox(props: {
     if (mode !== "tmdb") {
       setTmdbResults([]);
       setTmdbLoading(false);
+      setTmdbError(null);
       return;
     }
     const q = value.trim();
     if (!q || q.length < 2) {
       setTmdbResults([]);
       setTmdbLoading(false);
+      setTmdbError(null);
       return;
     }
     let cancelled = false;
     const timer = window.setTimeout(() => {
       setTmdbLoading(true);
+      setTmdbError(null);
       void fetchJson<{
         results: Array<{
           tmdb_id: number;
@@ -96,9 +100,11 @@ export function FilmCombobox(props: {
           setTmdbLoading(false);
           if (!res.ok) {
             setTmdbResults([]);
+            setTmdbError(res.error ?? "Could not search TMDB.");
             return;
           }
           setTmdbResults(res.data?.results ?? []);
+          setTmdbError(null);
         }
       );
     }, 250);
@@ -162,10 +168,15 @@ export function FilmCombobox(props: {
           combobox.openDropdown();
           return;
         }
+        if (val.startsWith("mode:local:")) {
+          setMode("local");
+          combobox.openDropdown();
+          return;
+        }
         if (val.startsWith("create-unlinked:")) {
           const title = val.slice("create-unlinked:".length);
           onCreateUnlinked(title);
-          setMode("local");
+          setMode("tmdb");
           combobox.closeDropdown();
           return;
         }
@@ -204,7 +215,7 @@ export function FilmCombobox(props: {
                 picked.release_year
               )
             );
-            setMode("local");
+            setMode("tmdb");
             combobox.closeDropdown();
             return;
           }
@@ -214,7 +225,7 @@ export function FilmCombobox(props: {
             release_year: picked.release_year
           });
           onChange(formatFilmTitleWithYear(picked.title, picked.release_year));
-          setMode("local");
+          setMode("tmdb");
           combobox.closeDropdown();
           return;
         }
@@ -257,6 +268,12 @@ export function FilmCombobox(props: {
             <Combobox.Empty>
               <Text size="sm" className="muted">
                 Searching TMDB...
+              </Text>
+            </Combobox.Empty>
+          ) : tmdbError ? (
+            <Combobox.Empty>
+              <Text size="sm" className="muted">
+                {tmdbError}
               </Text>
             </Combobox.Empty>
           ) : tmdbResults.length === 0 ? (
@@ -304,13 +321,18 @@ export function FilmCombobox(props: {
           <Combobox.Options className="fo-filmComboboxEscape">
             <Combobox.Option value={`mode:tmdb:${value.trim()}`}>
               <Text size="sm" fw="var(--fo-font-weight-bold)">
-                Create film: {value.trim()}
+                Search TMDB for: {value.trim()}
               </Text>
             </Combobox.Option>
           </Combobox.Options>
         ) : null}
         {mode === "tmdb" && value.trim() ? (
           <Combobox.Options className="fo-filmComboboxEscape">
+            <Combobox.Option value={`mode:local:${value.trim()}`}>
+              <Text size="sm" fw="var(--fo-font-weight-bold)">
+                Search saved films for: {value.trim()}
+              </Text>
+            </Combobox.Option>
             <Combobox.Option value={`create-unlinked:${value.trim()}`}>
               <Text size="sm" fw="var(--fo-font-weight-bold)">
                 Create unlinked film: {value.trim()}

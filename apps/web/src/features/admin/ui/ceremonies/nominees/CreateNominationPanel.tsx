@@ -116,7 +116,7 @@ export function CreateNominationPanel(props: {
               </Group>
             </Group>
 
-            {props.creditsState?.ok === false ? (
+            {props.creditsLoading || props.creditsState?.ok === false ? (
               <FormStatus loading={props.creditsLoading} result={props.creditsState} />
             ) : null}
 
