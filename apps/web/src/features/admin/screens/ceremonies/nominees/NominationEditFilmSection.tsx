@@ -105,7 +105,7 @@ export function NominationEditFilmSection(props: {
           setTmdbSearchResults(res.data?.results ?? []);
         }
       );
-    }, 250);
+    }, 500);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);

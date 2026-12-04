@@ -17,16 +17,19 @@ import { PeopleCombobox } from "@/features/admin/ui/ceremonies/nominees/PeopleCo
 
 const fetchMock = vi.fn();
 
-function FilmSearchHarness() {
+function FilmSearchHarness(
+  props: { films?: CandidateFilm[]; filmsLoading?: boolean } = {}
+) {
   const [value, setValue] = useState("");
   return (
     <FilmCombobox
       label="Film"
       value={value}
+      localOptionsLoading={props.filmsLoading}
       onChange={setValue}
       onCreateUnlinked={() => {}}
       onSelectTmdbCandidate={() => {}}
-      films={[]}
+      films={props.films ?? []}
     />
   );
 }
@@ -69,6 +72,7 @@ function NomineeWorkflowHarness() {
           tmdb_id: option.tmdb_id,
           label: option.label
         }))}
+        localOptionsLoading={entry.creditsLoading}
         onSelectContributor={() => {}}
       />
     </>
@@ -82,7 +86,7 @@ afterEach(() => {
 });
 
 describe("useNomineeFilmEntry", () => {
-  it("populates the contributor picker after selecting a linked TMDB film", async () => {
+  it("uses saved film credits before falling back to TMDB people search", async () => {
     fetchMock.mockImplementation((input: string) => {
       if (input.includes("/admin/films/tmdb-search")) {
         return Promise.resolve({
@@ -100,6 +104,25 @@ describe("useNomineeFilmEntry", () => {
                   director: "Francis Ford Coppola",
                   linked_film_id: 8,
                   linked_film_title: "The Godfather"
+                }
+              ]
+            })
+        });
+      }
+      if (input.includes("/admin/people/tmdb-search")) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: () =>
+            Promise.resolve({
+              results: [
+                {
+                  tmdb_id: 999,
+                  name: "New Actor",
+                  known_for_department: "Acting",
+                  profile_url: null,
+                  linked_person_id: null,
+                  linked_person_name: null
                 }
               ]
             })
@@ -149,9 +172,85 @@ describe("useNomineeFilmEntry", () => {
     expect(
       await screen.findByRole("option", { name: /Al Pacino/, hidden: true })
     ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/admin/people/tmdb-search"),
+      expect.anything()
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "Contributor" }), "New Actor");
+    expect(
+      await screen.findByRole("option", {
+        name: /New Actor\s+Acting/,
+        hidden: true
+      })
+    ).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/people/tmdb-search?q=New%20Actor"),
+      expect.objectContaining({ method: "GET" })
+    );
   });
 
-  it("searches the API for films by default", async () => {
+  it("searches saved films first without calling the external API", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+
+    render(
+      <MantineProvider>
+        <FilmSearchHarness
+          films={[
+            {
+              id: 8,
+              title: "The Godfather",
+              release_year: 1972,
+              tmdb_id: 238
+            }
+          ]}
+        />
+      </MantineProvider>
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "Film" }), "godfather");
+
+    expect(
+      await screen.findByRole("option", { name: /The Godfather/, hidden: true })
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("waits for saved films to load before falling back to TMDB", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    const { rerender } = render(
+      <MantineProvider>
+        <FilmSearchHarness filmsLoading />
+      </MantineProvider>
+    );
+
+    await user.type(screen.getByRole("textbox", { name: "Film" }), "godfather");
+    expect(await screen.findByText("Loading saved films...")).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender(
+      <MantineProvider>
+        <FilmSearchHarness
+          films={[
+            {
+              id: 8,
+              title: "The Godfather",
+              release_year: 1972,
+              tmdb_id: 238
+            }
+          ]}
+        />
+      </MantineProvider>
+    );
+    expect(
+      await screen.findByRole("option", { name: /The Godfather/, hidden: true })
+    ).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("searches TMDB automatically when no saved film matches", async () => {
     fetchMock.mockResolvedValue({
       ok: true,
       status: 200,
@@ -189,6 +288,14 @@ describe("useNomineeFilmEntry", () => {
       expect.stringContaining("/admin/films/tmdb-search?q=godfather"),
       expect.objectContaining({ method: "GET" })
     );
+
+    await user.click(screen.getByRole("option", { name: /The Godfather/, hidden: true }));
+    await new Promise((resolve) => setTimeout(resolve, 550));
+    expect(
+      fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes("/admin/films/tmdb-search")
+      )
+    ).toHaveLength(1);
   });
 
   it("shows TMDB search failures instead of reporting no matches", async () => {

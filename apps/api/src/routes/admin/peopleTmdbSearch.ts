@@ -9,6 +9,7 @@ import {
 } from "../../lib/tmdb.js";
 import { adminSearchQuery } from "@fantasy-oscars/shared/schemas";
 import { parseQuery } from "../../utils/validate.js";
+import { adminTmdbSearchRateLimits } from "./tmdbSearchRateLimit.js";
 
 export function registerAdminPeopleTmdbSearchRoute(args: {
   router: Router;
@@ -18,6 +19,7 @@ export function registerAdminPeopleTmdbSearchRoute(args: {
 
   router.get(
     "/people/tmdb-search",
+    ...adminTmdbSearchRateLimits,
     async (req: AuthedRequest, res: express.Response, next: express.NextFunction) => {
       try {
         const { q } = parseQuery(adminSearchQuery, req.query);

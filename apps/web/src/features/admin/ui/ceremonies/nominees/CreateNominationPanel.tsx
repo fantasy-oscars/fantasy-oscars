@@ -10,6 +10,7 @@ export function CreateNominationPanel(props: {
   selectedCategoryId: number | null;
   setSelectedCategoryId: (next: number | null) => void;
   films: unknown[];
+  filmsLoading: boolean;
   filmInput: string;
   onFilmChange: (next: string) => void;
   onCreateUnlinkedFilm: (title: string) => void;
@@ -77,6 +78,7 @@ export function CreateNominationPanel(props: {
               label="Film"
               error={props.fieldErrors.film}
               value={props.filmInput}
+              localOptionsLoading={props.filmsLoading}
               onChange={(next) => {
                 props.onEditField("film");
                 props.onFilmChange(next);
@@ -127,8 +129,9 @@ export function CreateNominationPanel(props: {
                   value={props.pendingContributorInput}
                   onChange={props.setPendingContributorInput}
                   localOptions={props.localContributorOptions}
+                  localOptionsLoading={props.creditsLoading}
                   onSelectContributor={props.onAddSelectedContributor}
-                  disabled={props.manualLoading}
+                  disabled={props.manualLoading || props.creditsLoading}
                 />
               </Box>
             </Group>

@@ -8,6 +8,7 @@ export function FilmCombobox(props: {
   label: string;
   error?: string;
   value: string;
+  localOptionsLoading?: boolean;
   onChange: (v: string) => void;
   onCreateUnlinked: (title: string) => void;
   onSelectTmdbCandidate: (candidate: {
@@ -32,6 +33,7 @@ export function FilmCombobox(props: {
     label,
     error,
     value,
+    localOptionsLoading = false,
     onChange,
     onCreateUnlinked,
     onSelectTmdbCandidate,
@@ -42,7 +44,7 @@ export function FilmCombobox(props: {
   const combobox = useCombobox({
     onDropdownClose: () => combobox.resetSelectedOption()
   });
-  const [mode, setMode] = useState<"local" | "tmdb">("tmdb");
+  const [remoteFallbackEnabled, setRemoteFallbackEnabled] = useState(false);
   const [tmdbLoading, setTmdbLoading] = useState(false);
   const [tmdbError, setTmdbError] = useState<string | null>(null);
   const [tmdbResults, setTmdbResults] = useState<
@@ -57,62 +59,6 @@ export function FilmCombobox(props: {
       linked_film_title: string | null;
     }>
   >([]);
-
-  useEffect(() => {
-    if (value.trim()) return;
-    setMode("tmdb");
-    setTmdbResults([]);
-    setTmdbLoading(false);
-  }, [value]);
-
-  useEffect(() => {
-    if (mode !== "tmdb") {
-      setTmdbResults([]);
-      setTmdbLoading(false);
-      setTmdbError(null);
-      return;
-    }
-    const q = value.trim();
-    if (!q || q.length < 2) {
-      setTmdbResults([]);
-      setTmdbLoading(false);
-      setTmdbError(null);
-      return;
-    }
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      setTmdbLoading(true);
-      setTmdbError(null);
-      void fetchJson<{
-        results: Array<{
-          tmdb_id: number;
-          title: string;
-          original_title: string | null;
-          release_year: number | null;
-          poster_url: string | null;
-          director: string | null;
-          linked_film_id: number | null;
-          linked_film_title: string | null;
-        }>;
-      }>(`/admin/films/tmdb-search?q=${encodeURIComponent(q)}`, { method: "GET" }).then(
-        (res) => {
-          if (cancelled) return;
-          setTmdbLoading(false);
-          if (!res.ok) {
-            setTmdbResults([]);
-            setTmdbError(res.error ?? "Could not search TMDB.");
-            return;
-          }
-          setTmdbResults(res.data?.results ?? []);
-          setTmdbError(null);
-        }
-      );
-    }, 250);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [mode, value]);
 
   const groupedByTitle = new Map<
     string,
@@ -156,6 +102,56 @@ export function FilmCombobox(props: {
     .filter((f) => includesNormalized(f.label, value))
     .slice(0, 50);
 
+  useEffect(() => {
+    if (!remoteFallbackEnabled || localOptionsLoading) {
+      setTmdbResults([]);
+      setTmdbLoading(false);
+      setTmdbError(null);
+      return;
+    }
+    const q = value.trim();
+    if (!q || q.length < 2 || /^[0-9]+$/.test(q) || data.length > 0) {
+      setTmdbResults([]);
+      setTmdbLoading(false);
+      setTmdbError(null);
+      return;
+    }
+    let cancelled = false;
+    setTmdbResults([]);
+    setTmdbError(null);
+    const timer = window.setTimeout(() => {
+      setTmdbLoading(true);
+      void fetchJson<{
+        results: Array<{
+          tmdb_id: number;
+          title: string;
+          original_title: string | null;
+          release_year: number | null;
+          poster_url: string | null;
+          director: string | null;
+          linked_film_id: number | null;
+          linked_film_title: string | null;
+        }>;
+      }>(`/admin/films/tmdb-search?q=${encodeURIComponent(q)}`, { method: "GET" }).then(
+        (res) => {
+          if (cancelled) return;
+          setTmdbLoading(false);
+          if (!res.ok) {
+            setTmdbResults([]);
+            setTmdbError(res.error ?? "Could not search TMDB.");
+            return;
+          }
+          setTmdbResults(res.data?.results ?? []);
+          setTmdbError(null);
+        }
+      );
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [data.length, localOptionsLoading, remoteFallbackEnabled, value]);
+
   return (
     <Combobox
       store={combobox}
@@ -163,20 +159,10 @@ export function FilmCombobox(props: {
       position="bottom-start"
       middlewares={{ flip: true, shift: true }}
       onOptionSubmit={(val) => {
-        if (val.startsWith("mode:tmdb:")) {
-          setMode("tmdb");
-          combobox.openDropdown();
-          return;
-        }
-        if (val.startsWith("mode:local:")) {
-          setMode("local");
-          combobox.openDropdown();
-          return;
-        }
         if (val.startsWith("create-unlinked:")) {
           const title = val.slice("create-unlinked:".length);
           onCreateUnlinked(title);
-          setMode("tmdb");
+          setRemoteFallbackEnabled(false);
           combobox.closeDropdown();
           return;
         }
@@ -184,6 +170,7 @@ export function FilmCombobox(props: {
           const id = Number(val.slice("film:".length));
           const picked = representativeById.get(id);
           if (picked) {
+            setRemoteFallbackEnabled(false);
             const label = formatFilmTitleWithYear(
               picked.title,
               picked.release_year ?? null
@@ -202,6 +189,7 @@ export function FilmCombobox(props: {
           const tmdbId = Number(val.slice("tmdb:".length));
           const picked = tmdbResults.find((r) => r.tmdb_id === tmdbId);
           if (!picked) return;
+          setRemoteFallbackEnabled(false);
           if (picked.linked_film_id) {
             onChange(
               formatFilmTitleWithYear(
@@ -215,7 +203,6 @@ export function FilmCombobox(props: {
               release_year: picked.release_year,
               tmdb_id: picked.tmdb_id
             });
-            setMode("tmdb");
             combobox.closeDropdown();
             return;
           }
@@ -225,7 +212,6 @@ export function FilmCombobox(props: {
             release_year: picked.release_year
           });
           onChange(formatFilmTitleWithYear(picked.title, picked.release_year));
-          setMode("tmdb");
           combobox.closeDropdown();
           return;
         }
@@ -240,6 +226,7 @@ export function FilmCombobox(props: {
           component="input"
           value={value}
           onChange={(e) => {
+            setRemoteFallbackEnabled(true);
             onChange(e.currentTarget.value);
             combobox.openDropdown();
           }}
@@ -250,20 +237,18 @@ export function FilmCombobox(props: {
 
       <Combobox.Dropdown>
         <Combobox.Options className="fo-filmComboboxResults">
-          {mode === "local" ? (
-            data.length === 0 ? (
-              <Combobox.Empty>
-                <Text size="sm" className="muted">
-                  No matching films
-                </Text>
-              </Combobox.Empty>
-            ) : (
-              data.map((f) => (
-                <Combobox.Option key={f.id} value={`film:${f.id}`}>
-                  <Text size="sm">{f.label}</Text>
-                </Combobox.Option>
-              ))
-            )
+          {localOptionsLoading ? (
+            <Combobox.Empty>
+              <Text size="sm" className="muted">
+                Loading saved films...
+              </Text>
+            </Combobox.Empty>
+          ) : data.length > 0 ? (
+            data.map((f) => (
+              <Combobox.Option key={f.id} value={`film:${f.id}`}>
+                <Text size="sm">{f.label}</Text>
+              </Combobox.Option>
+            ))
           ) : tmdbLoading ? (
             <Combobox.Empty>
               <Text size="sm" className="muted">
@@ -317,22 +302,8 @@ export function FilmCombobox(props: {
             ))
           )}
         </Combobox.Options>
-        {mode === "local" && value.trim() ? (
+        {!data.length && value.trim() && !localOptionsLoading ? (
           <Combobox.Options className="fo-filmComboboxEscape">
-            <Combobox.Option value={`mode:tmdb:${value.trim()}`}>
-              <Text size="sm" fw="var(--fo-font-weight-bold)">
-                Search TMDB for: {value.trim()}
-              </Text>
-            </Combobox.Option>
-          </Combobox.Options>
-        ) : null}
-        {mode === "tmdb" && value.trim() ? (
-          <Combobox.Options className="fo-filmComboboxEscape">
-            <Combobox.Option value={`mode:local:${value.trim()}`}>
-              <Text size="sm" fw="var(--fo-font-weight-bold)">
-                Search saved films for: {value.trim()}
-              </Text>
-            </Combobox.Option>
             <Combobox.Option value={`create-unlinked:${value.trim()}`}>
               <Text size="sm" fw="var(--fo-font-weight-bold)">
                 Create unlinked film: {value.trim()}
