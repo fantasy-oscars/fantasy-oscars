@@ -15,7 +15,21 @@ afterEach(() => {
 });
 
 const nominations = [
-  { id: 1, display_film_id: 10, film_title: "Film X", contributors: [] },
+  {
+    id: 1,
+    display_film_id: 10,
+    film_title: "Film X",
+    contributors: [
+      {
+        nomination_contributor_id: 11,
+        person_id: 21,
+        full_name: "Jane Campion",
+        tmdb_id: 1001,
+        role_label: "Director",
+        sort_order: 0
+      }
+    ]
+  },
   { id: 2, display_film_id: 20, film_title: "Film Y", contributors: [] }
 ];
 
@@ -23,6 +37,7 @@ const nominations = [
 // same update, and the modal has not been opened before the first click.
 function Harness(props: {
   getFilmCredits?: (tmdbId: number) => Promise<unknown>;
+  displayOnlyContributors?: boolean;
   onAddContributor?: (
     nominationId: number,
     input: {
@@ -52,6 +67,7 @@ function Harness(props: {
       ))}
       <NominationEditModal
         opened={open}
+        displayOnlyContributors={props.displayOnlyContributors ?? false}
         nomination={nominations.find((n) => n.id === editingId) ?? null}
         films={[
           { id: 10, title: "Film X", tmdb_id: 100 },
@@ -217,5 +233,30 @@ describe("<NominationEditModal />", () => {
         message: "Ceremony content is locked"
       })
     );
+  });
+
+  it("allows display overrides but hides contributor and film linking after opening", async () => {
+    const user = userEvent.setup();
+    render(<Harness displayOnlyContributors />);
+
+    await user.click(screen.getByRole("button", { name: "Edit 1" }));
+    await screen.findByRole("dialog");
+
+    expect(
+      screen.getByText(/Only display name, role, and photo overrides can be changed/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Contributor display settings" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Remove contributor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Link contributor to TMDB" })).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Add contributor" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Link film to TMDB" })).toBeNull();
+
+    await user.click(
+      screen.getByRole("button", { name: "Contributor display settings" })
+    );
+    expect(screen.getByRole("textbox", { name: "Display name override" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save display settings" })).toBeVisible();
   });
 });

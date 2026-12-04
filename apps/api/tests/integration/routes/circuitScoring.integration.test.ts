@@ -18,6 +18,8 @@ import {
   insertLeagueMember,
   insertNomination,
   insertPerson,
+  insertDraft,
+  insertSeason,
   insertUser
 } from "../../factories/db.js";
 import { signTestToken } from "../../support/session.js";
@@ -396,6 +398,85 @@ describe("circuit scoring ledger", () => {
     );
     expect(removed.status).toBe(200);
     expect(await ledger()).toEqual([]);
+  });
+
+  it("allows display-only contributor edits after opening while keeping associations locked", async () => {
+    await own(alice, selectionId, DRAFTED);
+    const nominationId = await nominate(filmId);
+    const person = await insertPerson(db.pool);
+    const added = await send("post", `/admin/nominations/${nominationId}/contributors`, {
+      person_id: person.id,
+      role_label: "Director"
+    });
+    expect(added.status).toBe(201);
+    const contributorId = (added.body as { nomination_contributor_id: number })
+      .nomination_contributor_id;
+    const scoreBefore = await ledger();
+
+    await db.pool.query(`UPDATE ceremony SET status = 'ACTIVE' WHERE id = $1`, [
+      ceremonyId
+    ]);
+    const league = await insertLeague(db.pool, {
+      ceremony_id: ceremonyId,
+      created_by_user_id: alice.id
+    });
+    const season = await insertSeason(db.pool, {
+      league_id: league.id,
+      ceremony_id: ceremonyId
+    });
+    await insertDraft(db.pool, {
+      league_id: league.id,
+      season_id: season.id,
+      status: "IN_PROGRESS",
+      started_at: DRAFTED
+    });
+
+    const updated = await send(
+      "patch",
+      `/admin/nominations/${nominationId}/contributors/${contributorId}`,
+      {
+        display_name_override: "Jane Campion",
+        display_role_override: "Director",
+        avatar_person_id_override: person.id
+      }
+    );
+    expect(updated.status).toBe(200);
+    const { rows } = await db.pool.query<{
+      display_name_override: string | null;
+      display_role_override: string | null;
+      avatar_person_id_override: number | null;
+    }>(
+      `SELECT display_name_override, display_role_override,
+              avatar_person_id_override::int AS avatar_person_id_override
+       FROM nomination_contributor
+       WHERE id = $1`,
+      [contributorId]
+    );
+    expect(rows[0]).toEqual({
+      display_name_override: "Jane Campion",
+      display_role_override: "Director",
+      avatar_person_id_override: person.id
+    });
+    expect(await ledger()).toEqual(scoreBefore);
+
+    const addedAfterOpen = await send(
+      "post",
+      `/admin/nominations/${nominationId}/contributors`,
+      { person_id: person.id }
+    );
+    expect(addedAfterOpen.status).toBe(409);
+    expect((addedAfterOpen.body as { error: { code: string } }).error.code).toBe(
+      "CEREMONY_CONTENT_LOCKED"
+    );
+
+    const removedAfterOpen = await send(
+      "delete",
+      `/admin/nominations/${nominationId}/contributors/${contributorId}`
+    );
+    expect(removedAfterOpen.status).toBe(409);
+    expect((removedAfterOpen.body as { error: { code: string } }).error.code).toBe(
+      "CEREMONY_CONTENT_LOCKED"
+    );
   });
 
   it("rebuilds on date writes; an undated occasion never scores", async () => {

@@ -6,6 +6,7 @@ import { useFilmCredits } from "./useFilmCredits";
 
 export function NominationEditModal(props: {
   opened: boolean;
+  displayOnlyContributors: boolean;
   nomination: null | {
     id: number;
     display_film_id?: number | null;
@@ -85,6 +86,7 @@ export function NominationEditModal(props: {
 }) {
   const {
     opened,
+    displayOnlyContributors,
     nomination,
     films,
     setPeopleQuery,
@@ -146,6 +148,7 @@ export function NominationEditModal(props: {
           <NominationEditFilmSection
             nominationFilmTitle={nomination.film_title ?? "—"}
             film={film}
+            displayOnlyContributors={displayOnlyContributors}
             onLinkFilm={onLinkFilm}
             onAfterLinkChange={() => {
               // Ensure contributor pickers don't show stale credits after unlinking/relinking.
@@ -155,6 +158,7 @@ export function NominationEditModal(props: {
 
           <NominationEditPeopleSection
             nominationId={nomination.id}
+            displayOnlyContributors={displayOnlyContributors}
             contributors={contributorRows}
             onPeopleQueryChange={setPeopleQuery}
             people={people}

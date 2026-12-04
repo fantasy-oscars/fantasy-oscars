@@ -27,6 +27,7 @@ type CreditPerson = NonNullable<NonNullable<FilmCredits["cast"]>[number]>;
 
 export function NominationEditPeopleSection(props: {
   nominationId: number;
+  displayOnlyContributors: boolean;
   contributors: NominationContributorRow[];
   onPeopleQueryChange: (q: string) => void;
   people: Array<{ id: number; full_name: string; tmdb_id: number | null }>;
@@ -71,6 +72,7 @@ export function NominationEditPeopleSection(props: {
 }) {
   const {
     nominationId,
+    displayOnlyContributors,
     contributors,
     onPeopleQueryChange,
     people,
@@ -250,6 +252,12 @@ export function NominationEditPeopleSection(props: {
       <Text className="muted" size="xs">
         Changes here apply only to this nomination.
       </Text>
+      {displayOnlyContributors ? (
+        <Text className="muted" size="xs" role="status">
+          Only display name, role, and photo overrides can be changed after the ceremony
+          opens. Adding, removing, or linking people is locked.
+        </Text>
+      ) : null}
       {filmCreditsError ? (
         <FormStatus loading={false} result={{ ok: false, message: filmCreditsError }} />
       ) : null}
@@ -289,35 +297,39 @@ export function NominationEditPeopleSection(props: {
                   </Box>
 
                   <Group gap="xs" wrap="nowrap">
-                    <ActionIcon
-                      variant="subtle"
-                      aria-label="Link contributor to TMDB"
-                      onClick={() => {
-                        setPersonLinkOpenId((prev) =>
-                          prev === c.person_id ? null : c.person_id
-                        );
-                        setPersonTmdbId(c.tmdb_id ? String(c.tmdb_id) : "");
-                      }}
-                    >
-                      <Text component="span" className="gicon" aria-hidden="true">
-                        add_link
-                      </Text>
-                    </ActionIcon>
-                    <ActionIcon
-                      variant="subtle"
-                      aria-label="Remove contributor"
-                      onClick={() => {
-                        if (!c.nomination_contributor_id) return;
-                        void onRemoveContributor(
-                          nominationId,
-                          c.nomination_contributor_id
-                        );
-                      }}
-                    >
-                      <Text component="span" className="gicon" aria-hidden="true">
-                        {String.fromCharCode(0xe872)}
-                      </Text>
-                    </ActionIcon>
+                    {!displayOnlyContributors ? (
+                      <>
+                        <ActionIcon
+                          variant="subtle"
+                          aria-label="Link contributor to TMDB"
+                          onClick={() => {
+                            setPersonLinkOpenId((prev) =>
+                              prev === c.person_id ? null : c.person_id
+                            );
+                            setPersonTmdbId(c.tmdb_id ? String(c.tmdb_id) : "");
+                          }}
+                        >
+                          <Text component="span" className="gicon" aria-hidden="true">
+                            add_link
+                          </Text>
+                        </ActionIcon>
+                        <ActionIcon
+                          variant="subtle"
+                          aria-label="Remove contributor"
+                          onClick={() => {
+                            if (!c.nomination_contributor_id) return;
+                            void onRemoveContributor(
+                              nominationId,
+                              c.nomination_contributor_id
+                            );
+                          }}
+                        >
+                          <Text component="span" className="gicon" aria-hidden="true">
+                            {String.fromCharCode(0xe872)}
+                          </Text>
+                        </ActionIcon>
+                      </>
+                    ) : null}
                     <ActionIcon
                       variant="subtle"
                       aria-label="Contributor display settings"
@@ -419,7 +431,7 @@ export function NominationEditPeopleSection(props: {
         </Stack>
       )}
 
-      {personLinkOpenId ? (
+      {personLinkOpenId && !displayOnlyContributors ? (
         <Group mt="xs" align="flex-end" wrap="wrap">
           <TextInput
             label="TMDB person id"
@@ -516,57 +528,31 @@ export function NominationEditPeopleSection(props: {
         </Group>
       ) : null}
 
-      <Group mt="sm" align="flex-end" wrap="wrap">
-        <Box className="fo-flexFieldMd">
-          <ContributorCombobox
-            label="Add contributor"
-            value={pendingContributorInput}
-            onChange={(next) => {
-              setPendingContributorInput(next);
-              if (creditOptions.length === 0) onPeopleQueryChange(next);
-            }}
-            options={contributorComboboxOptions}
-            disabled={peopleLoading}
-            onSubmit={async (picked) => {
-              const result =
-                picked.kind === "tmdb"
-                  ? await onAddContributor(nominationId, {
-                      tmdb_id: picked.tmdb_id,
-                      name: picked.name,
-                      role_label: picked.role_label
-                    })
-                  : picked.kind === "person"
+      {!displayOnlyContributors ? (
+        <Group mt="sm" align="flex-end" wrap="wrap">
+          <Box className="fo-flexFieldMd">
+            <ContributorCombobox
+              label="Add contributor"
+              value={pendingContributorInput}
+              onChange={(next) => {
+                setPendingContributorInput(next);
+                if (creditOptions.length === 0) onPeopleQueryChange(next);
+              }}
+              options={contributorComboboxOptions}
+              disabled={peopleLoading}
+              onSubmit={async (picked) => {
+                const result =
+                  picked.kind === "tmdb"
                     ? await onAddContributor(nominationId, {
-                        person_id: picked.person_id
+                        tmdb_id: picked.tmdb_id,
+                        name: picked.name,
+                        role_label: picked.role_label
                       })
-                    : await onAddContributor(nominationId, { name: picked.name });
-              if (!result.ok) {
-                notify({
-                  id: "admin.nominees.contributor.add.error",
-                  severity: "error",
-                  trigger_type: "user_action",
-                  scope: "local",
-                  durability: "ephemeral",
-                  requires_decision: false,
-                  title: "Could not add contributor",
-                  message: result.error
-                });
-                return;
-              }
-              setPendingContributorInput("");
-              onPeopleQueryChange("");
-            }}
-          />
-        </Box>
-        <Button
-          type="button"
-          variant="subtle"
-          onClick={() => {
-            if (pendingContributorInput.trim()) {
-              void (async () => {
-                const result = await onAddContributor(nominationId, {
-                  name: pendingContributorInput.trim()
-                });
+                    : picked.kind === "person"
+                      ? await onAddContributor(nominationId, {
+                          person_id: picked.person_id
+                        })
+                      : await onAddContributor(nominationId, { name: picked.name });
                 if (!result.ok) {
                   notify({
                     id: "admin.nominees.contributor.add.error",
@@ -582,14 +568,42 @@ export function NominationEditPeopleSection(props: {
                 }
                 setPendingContributorInput("");
                 onPeopleQueryChange("");
-              })();
-            }
-          }}
-          disabled={!pendingContributorInput.trim()}
-        >
-          Add
-        </Button>
-      </Group>
+              }}
+            />
+          </Box>
+          <Button
+            type="button"
+            variant="subtle"
+            onClick={() => {
+              if (pendingContributorInput.trim()) {
+                void (async () => {
+                  const result = await onAddContributor(nominationId, {
+                    name: pendingContributorInput.trim()
+                  });
+                  if (!result.ok) {
+                    notify({
+                      id: "admin.nominees.contributor.add.error",
+                      severity: "error",
+                      trigger_type: "user_action",
+                      scope: "local",
+                      durability: "ephemeral",
+                      requires_decision: false,
+                      title: "Could not add contributor",
+                      message: result.error
+                    });
+                    return;
+                  }
+                  setPendingContributorInput("");
+                  onPeopleQueryChange("");
+                })();
+              }
+            }}
+            disabled={!pendingContributorInput.trim()}
+          >
+            Add
+          </Button>
+        </Group>
+      ) : null}
     </Box>
   );
 }

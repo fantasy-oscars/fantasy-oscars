@@ -19,6 +19,7 @@ import { normalizeFilmTitleForTmdbQuery } from "@/lib/films";
 
 export function NominationEditFilmSection(props: {
   nominationFilmTitle: string;
+  displayOnlyContributors: boolean;
   film: null | { id: number; title: string; tmdb_id?: number | null };
   onLinkFilm: (
     filmId: number,
@@ -38,7 +39,13 @@ export function NominationEditFilmSection(props: {
   const tmdbCombobox = useCombobox({
     onDropdownClose: () => tmdbCombobox.resetSelectedOption()
   });
-  const { film, nominationFilmTitle, onLinkFilm, onAfterLinkChange } = props;
+  const {
+    film,
+    nominationFilmTitle,
+    displayOnlyContributors,
+    onLinkFilm,
+    onAfterLinkChange
+  } = props;
 
   const filmId = film?.id ?? null;
   const filmLinked = Boolean(film?.tmdb_id);
@@ -125,23 +132,25 @@ export function NominationEditFilmSection(props: {
                 link_off
               </Text>
             ) : null}
-            <ActionIcon
-              variant="subtle"
-              aria-label="Link film to TMDB"
-              onClick={() => {
-                const querySeed = normalizeFilmTitleForTmdbQuery(
-                  film?.title ?? nominationFilmTitle
-                );
-                setFilmLinkOpen((v) => !v);
-                setFilmTmdbId(film?.tmdb_id ? String(film.tmdb_id) : "");
-                setTmdbSearchQuery(querySeed);
-                setFilmLinkConflict(null);
-              }}
-            >
-              <Text component="span" className="gicon" aria-hidden="true">
-                add_link
-              </Text>
-            </ActionIcon>
+            {!displayOnlyContributors ? (
+              <ActionIcon
+                variant="subtle"
+                aria-label="Link film to TMDB"
+                onClick={() => {
+                  const querySeed = normalizeFilmTitleForTmdbQuery(
+                    film?.title ?? nominationFilmTitle
+                  );
+                  setFilmLinkOpen((v) => !v);
+                  setFilmTmdbId(film?.tmdb_id ? String(film.tmdb_id) : "");
+                  setTmdbSearchQuery(querySeed);
+                  setFilmLinkConflict(null);
+                }}
+              >
+                <Text component="span" className="gicon" aria-hidden="true">
+                  add_link
+                </Text>
+              </ActionIcon>
+            ) : null}
           </Group>
         ) : null}
       </Group>
@@ -150,10 +159,12 @@ export function NominationEditFilmSection(props: {
         {film ? film.title : nominationFilmTitle}
       </Text>
       <Text className="muted" size="xs">
-        Changes here affect every nomination that references this film.
+        {displayOnlyContributors
+          ? "Film links are locked after the ceremony opens."
+          : "Changes here affect every nomination that references this film."}
       </Text>
 
-      {filmId && filmLinkOpen ? (
+      {filmId && filmLinkOpen && !displayOnlyContributors ? (
         <Group mt="xs" align="flex-end" wrap="wrap">
           <Combobox
             store={tmdbCombobox}
