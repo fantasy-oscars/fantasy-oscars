@@ -26,6 +26,7 @@ export function AdminCeremoniesNomineesScreen(props: {
     manualState,
     categories,
     films,
+    filmsLoading,
     nominations,
     nominationsLoading,
     nominationsState,
@@ -134,6 +135,7 @@ export function AdminCeremoniesNomineesScreen(props: {
         selectedCategoryId={selectedCategoryId}
         setSelectedCategoryId={setSelectedCategoryId}
         films={films}
+        filmsLoading={filmsLoading}
         filmInput={filmInput}
         onFilmChange={(v) => void resolveFilmSelection(v)}
         onCreateUnlinkedFilm={o.actions.createUnlinkedFilmFromInput}

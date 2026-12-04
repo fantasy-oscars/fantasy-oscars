@@ -38,6 +38,9 @@ export function useAdminCeremonyNomineesOrchestration(args: {
   const { applyFailure, reset: resetFieldErrors } = fieldErrors;
   const [categories, setCategories] = useState<CeremonyCategory[]>([]);
   const [films, setFilms] = useState<CandidateFilm[]>([]);
+  const [filmsLoading, setFilmsLoading] = useState(
+    ceremonyId !== null && Number.isFinite(ceremonyId) && ceremonyId > 0
+  );
 
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(null);
   const selectedCategory = useMemo(
@@ -85,7 +88,11 @@ export function useAdminCeremonyNomineesOrchestration(args: {
   const { selectedFilmId, filmTitleFallback, selectedContributors } = filmEntryState;
 
   const loadManualContext = useCallback(async () => {
-    if (ceremonyId === null || !Number.isFinite(ceremonyId) || ceremonyId <= 0) return;
+    if (ceremonyId === null || !Number.isFinite(ceremonyId) || ceremonyId <= 0) {
+      setFilmsLoading(false);
+      return;
+    }
+    setFilmsLoading(true);
     setManualLoading(true);
     setManualState(null);
     const [catsRes, filmsRes] = await Promise.all([
@@ -106,11 +113,13 @@ export function useAdminCeremonyNomineesOrchestration(args: {
           "Failed to load ceremony context"
       });
       setManualLoading(false);
+      setFilmsLoading(false);
       return;
     }
     setCategories(catsRes.data?.categories ?? []);
     setFilms(filmsRes.films);
     setManualLoading(false);
+    setFilmsLoading(false);
   }, [ceremonyId]);
 
   useEffect(() => {
@@ -276,6 +285,7 @@ export function useAdminCeremonyNomineesOrchestration(args: {
 
     categories,
     films,
+    filmsLoading,
     ...nominationState,
 
     ...peopleState,

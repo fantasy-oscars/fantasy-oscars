@@ -4,13 +4,34 @@ import type { AuthedRequest } from "../../auth/middleware.js";
 import { query, type DbClient } from "../../data/db.js";
 import {
   buildTmdbImageUrlFromConfig,
-  fetchTmdbMovieDetailsWithCredits,
   getTmdbImageConfig,
   parseReleaseYear,
   searchTmdbMovies
 } from "../../lib/tmdb.js";
 import { adminSearchQuery } from "@fantasy-oscars/shared/schemas";
 import { parseQuery } from "../../utils/validate.js";
+import { adminTmdbSearchRateLimits } from "./tmdbSearchRateLimit.js";
+
+function directorFromStoredCredits(credits: unknown): string | null {
+  if (
+    typeof credits !== "object" ||
+    credits === null ||
+    !("crew" in credits) ||
+    !Array.isArray(credits.crew)
+  ) {
+    return null;
+  }
+  const director = credits.crew.find(
+    (credit): credit is { job: string; name: string } =>
+      typeof credit === "object" &&
+      credit !== null &&
+      "job" in credit &&
+      credit.job === "Director" &&
+      "name" in credit &&
+      typeof credit.name === "string"
+  );
+  return director?.name ?? null;
+}
 
 export function registerAdminFilmsTmdbSearchRoute(args: {
   router: Router;
@@ -20,6 +41,7 @@ export function registerAdminFilmsTmdbSearchRoute(args: {
 
   router.get(
     "/films/tmdb-search",
+    ...adminTmdbSearchRateLimits,
     async (req: AuthedRequest, res: express.Response, next: express.NextFunction) => {
       try {
         const { q } = parseQuery(adminSearchQuery, req.query);
@@ -29,15 +51,20 @@ export function registerAdminFilmsTmdbSearchRoute(args: {
         const tmdbIds = tmdbResults
           .map((r) => Number(r.id))
           .filter((id) => Number.isInteger(id) && id > 0);
-        const linkedByTmdbId = new Map<number, { film_id: number; film_title: string }>();
+        const linkedByTmdbId = new Map<
+          number,
+          { film_id: number; film_title: string; director: string | null }
+        >();
         if (tmdbIds.length > 0) {
           const { rows } = await query<{
             film_id: number;
             film_title: string;
             tmdb_id: number;
+            tmdb_credits: unknown;
           }>(
             client,
-            `SELECT id::int AS film_id, title AS film_title, tmdb_id::int
+            `SELECT id::int AS film_id, title AS film_title, tmdb_id::int,
+                    tmdb_credits
              FROM film
              WHERE tmdb_id = ANY($1::int[])
              ORDER BY id ASC`,
@@ -46,25 +73,13 @@ export function registerAdminFilmsTmdbSearchRoute(args: {
           for (const row of rows) {
             linkedByTmdbId.set(Number(row.tmdb_id), {
               film_id: Number(row.film_id),
-              film_title: row.film_title
+              film_title: row.film_title,
+              director: directorFromStoredCredits(row.tmdb_credits)
             });
           }
         }
 
         const cfg = await getTmdbImageConfig();
-        const directorByTmdbId = new Map<number, string | null>();
-        await Promise.all(
-          tmdbResults.slice(0, 8).map(async (movie) => {
-            try {
-              const details = await fetchTmdbMovieDetailsWithCredits(Number(movie.id));
-              const director =
-                details.credits?.crew?.find((c) => c.job === "Director")?.name ?? null;
-              directorByTmdbId.set(Number(movie.id), director);
-            } catch {
-              directorByTmdbId.set(Number(movie.id), null);
-            }
-          })
-        );
 
         const results = tmdbResults.map((movie) => {
           const tmdbId = Number(movie.id);
@@ -80,7 +95,7 @@ export function registerAdminFilmsTmdbSearchRoute(args: {
               movie.poster_path ?? null,
               "w500"
             ),
-            director: directorByTmdbId.get(tmdbId) ?? null,
+            director: linked?.director ?? null,
             overview: movie.overview ?? null,
             linked_film_id: linked?.film_id ?? null,
             linked_film_title: linked?.film_title ?? null
