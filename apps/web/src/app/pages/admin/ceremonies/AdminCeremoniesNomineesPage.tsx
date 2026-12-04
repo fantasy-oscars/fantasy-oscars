@@ -16,5 +16,10 @@ export function AdminCeremoniesNomineesPage() {
     onWorksheetChange: wizard?.reloadWorksheet
   });
   if (ceremonyId === null) return <PageError message="Invalid ceremony id" />;
-  return <AdminCeremoniesNomineesScreen o={o} />;
+  return (
+    <AdminCeremoniesNomineesScreen
+      o={o}
+      ceremonyStatus={wizard?.ceremonyStatus ?? "DRAFT"}
+    />
+  );
 }

@@ -97,7 +97,9 @@ export function AdminCeremonyWizardPage() {
   })();
 
   return (
-    <CeremonyWizardProvider value={{ reloadWorksheet: worksheet.reloadSilent }}>
+    <CeremonyWizardProvider
+      value={{ ceremonyStatus, reloadWorksheet: worksheet.reloadSilent }}
+    >
       <AdminCeremonyWizardScreen
         active={active}
         setActive={setActive}

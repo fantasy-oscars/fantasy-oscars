@@ -1,6 +1,8 @@
 import { createContext, useContext } from "react";
+import type { CeremonyStatus } from "@/decisions/ceremonyLifecycle";
 
 type CeremonyWizardContextValue = {
+  ceremonyStatus: CeremonyStatus;
   reloadWorksheet: () => Promise<void>;
 };
 

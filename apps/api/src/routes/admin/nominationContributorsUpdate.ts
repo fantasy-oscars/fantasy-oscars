@@ -46,14 +46,16 @@ export function registerAdminNominationContributorsUpdateRoute({
           );
           const meta = metaRows[0];
           if (!meta) throw new AppError("NOT_FOUND", 404, "Nomination not found");
-          assertCeremonyContentEditable(meta.status);
-          const draftsStarted = await hasDraftsStartedForCeremony(tx, meta.ceremony_id);
-          if (draftsStarted) {
-            throw new AppError(
-              "DRAFTS_LOCKED",
-              409,
-              "Nominee structural changes are locked after drafts start"
-            );
+          if (meta.status !== "ACTIVE") {
+            assertCeremonyContentEditable(meta.status);
+            const draftsStarted = await hasDraftsStartedForCeremony(tx, meta.ceremony_id);
+            if (draftsStarted) {
+              throw new AppError(
+                "DRAFTS_LOCKED",
+                409,
+                "Nominee structural changes are locked after drafts start"
+              );
+            }
           }
 
           if (avatarPersonId !== null) {

@@ -10,12 +10,14 @@ import { CreateNominationPanel } from "@/features/admin/ui/ceremonies/nominees/C
 import type { SelectedContributor } from "@/features/admin/ui/ceremonies/nominees/PeopleCombobox";
 import { CategoryNominationSection } from "./nominees/CategoryNominationSection";
 import { NominationEditModal } from "./nominees/NominationEditModal";
+import type { CeremonyStatus } from "@/decisions/ceremonyLifecycle";
 import "@/primitives/baseline.css";
 
 export function AdminCeremoniesNomineesScreen(props: {
   o: AdminCeremonyNomineesOrchestration;
+  ceremonyStatus: CeremonyStatus;
 }) {
-  const { o } = props;
+  const { o, ceremonyStatus } = props;
 
   const {
     candidateUploading,
@@ -207,6 +209,7 @@ export function AdminCeremoniesNomineesScreen(props: {
 
       <NominationEditModal
         opened={editOpen}
+        displayOnlyContributors={ceremonyStatus === "ACTIVE"}
         nomination={
           editingNominationId
             ? (nominations.find((n) => n.id === editingNominationId) ?? null)
