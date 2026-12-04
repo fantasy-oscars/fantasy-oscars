@@ -6,7 +6,13 @@ import { useState } from "react";
 import { MantineProvider } from "@ui";
 import { NominationEditModal } from "@/features/admin/screens/ceremonies/nominees/NominationEditModal";
 
-afterEach(cleanup);
+vi.mock("@/notifications", () => ({ notify: vi.fn() }));
+import { notify } from "@/notifications";
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 const nominations = [
   { id: 1, display_film_id: 10, film_title: "Film X", contributors: [] },
@@ -15,7 +21,18 @@ const nominations = [
 
 // Mirrors the screen wiring: the trigger sets the nomination id and the open flag in the
 // same update, and the modal has not been opened before the first click.
-function Harness(props: { getFilmCredits?: (filmId: number) => Promise<unknown> }) {
+function Harness(props: {
+  getFilmCredits?: (tmdbId: number) => Promise<unknown>;
+  onAddContributor?: (
+    nominationId: number,
+    input: {
+      person_id?: number;
+      name?: string;
+      tmdb_id?: number;
+      role_label?: string;
+    }
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
+}) {
   const [editingId, setEditingId] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const getFilmCredits = props.getFilmCredits ?? vi.fn();
@@ -46,7 +63,9 @@ function Harness(props: { getFilmCredits?: (filmId: number) => Promise<unknown> 
         onClose={() => setOpen(false)}
         onLinkFilm={vi.fn()}
         onLinkPerson={vi.fn()}
-        onAddContributor={vi.fn()}
+        onAddContributor={
+          props.onAddContributor ?? vi.fn(async () => ({ ok: true as const }))
+        }
         onRemoveContributor={vi.fn()}
         onUpdateContributorDisplay={vi.fn()}
         getFilmCredits={getFilmCredits}
@@ -71,10 +90,17 @@ describe("<NominationEditModal />", () => {
     const user = userEvent.setup();
     const seen: Array<unknown> = [];
     const getFilmCredits = vi.fn((filmId: number) => {
-      if (filmId === 10) {
+      if (filmId === 100) {
         return Promise.resolve({
-          cast: [{ tmdb_id: 1, name: "Cast From X" }],
-          crew: []
+          cast: [],
+          crew: [
+            {
+              tmdb_id: 1,
+              name: "Jane Campion",
+              department: "Directing",
+              job: "Director"
+            }
+          ]
         });
       }
       // Film Y never resolves, so any X credit still shown would be stale.
@@ -84,13 +110,112 @@ describe("<NominationEditModal />", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit 1" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(10));
-    await user.keyboard("{Escape}");
+    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(100));
+    await user.click(screen.getByRole("textbox", { name: "Add contributor" }));
+    await user.type(screen.getByRole("textbox", { name: "Add contributor" }), "Jane");
+    expect(
+      await screen.findByRole("option", {
+        name: "Jane Campion — Director",
+        hidden: true
+      })
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
     await user.click(screen.getByRole("button", { name: "Edit 2" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(20));
-    expect(screen.queryByText("Cast From X")).toBeNull();
+    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(200));
+    await user.click(screen.getByRole("textbox", { name: "Add contributor" }));
+    expect(
+      screen.queryByRole("option", {
+        name: "Jane Campion — Director",
+        hidden: true
+      })
+    ).toBeNull();
+  });
+
+  it("saves the selected film credit's role with the contributor", async () => {
+    const user = userEvent.setup();
+    const onAddContributor = vi.fn(async () => ({ ok: true as const }));
+    const getFilmCredits = vi.fn(() =>
+      Promise.resolve({
+        cast: [],
+        crew: [
+          {
+            tmdb_id: 1,
+            name: "Jane Campion",
+            department: "Directing",
+            job: "Director"
+          }
+        ]
+      })
+    );
+    render(
+      <Harness getFilmCredits={getFilmCredits} onAddContributor={onAddContributor} />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit 1" }));
+    await screen.findByRole("dialog");
+    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(100));
+    const input = screen.getByRole("textbox", { name: "Add contributor" });
+    await user.type(input, "Jane");
+    await user.click(
+      await screen.findByRole("option", {
+        name: "Jane Campion — Director",
+        hidden: true
+      })
+    );
+
+    await waitFor(() =>
+      expect(onAddContributor).toHaveBeenCalledWith(1, {
+        tmdb_id: 1,
+        name: "Jane Campion",
+        role_label: "Director"
+      })
+    );
+    await waitFor(() => expect(input).toHaveValue(""));
+  });
+
+  it("keeps the selection visible and reports a contributor save failure", async () => {
+    const user = userEvent.setup();
+    const onAddContributor = vi.fn(async () => ({
+      ok: false as const,
+      error: "Ceremony content is locked"
+    }));
+    const getFilmCredits = vi.fn(() =>
+      Promise.resolve({
+        cast: [],
+        crew: [
+          {
+            tmdb_id: 1,
+            name: "Jane Campion",
+            department: "Directing",
+            job: "Director"
+          }
+        ]
+      })
+    );
+    render(
+      <Harness getFilmCredits={getFilmCredits} onAddContributor={onAddContributor} />
+    );
+
+    await user.click(screen.getByRole("button", { name: "Edit 1" }));
+    await screen.findByRole("dialog");
+    const input = screen.getByRole("textbox", { name: "Add contributor" });
+    await user.type(input, "Jane");
+    await user.click(
+      await screen.findByRole("option", {
+        name: "Jane Campion — Director",
+        hidden: true
+      })
+    );
+
+    expect(input).toHaveValue("Jane");
+    expect(notify).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Could not add contributor",
+        message: "Ceremony content is locked"
+      })
+    );
   });
 });

@@ -373,15 +373,23 @@ describe("circuit scoring ledger", () => {
     });
 
     const added = await send("post", `/admin/nominations/${nomination.id}/contributors`, {
-      person_id: person.id
+      person_id: person.id,
+      role_label: "Director"
     });
     expect(added.status).toBe(201);
+    const contributorId = (added.body as { nomination_contributor_id: number })
+      .nomination_contributor_id;
+    const { rows: contributorRows } = await db.pool.query<{ role_label: string | null }>(
+      `SELECT role_label
+       FROM nomination_contributor
+       WHERE id = $1`,
+      [contributorId]
+    );
+    expect(contributorRows[0]?.role_label).toBe("Director");
     expect((await ledger()).map((e) => [e.selection, e.kind])).toEqual([
       [acting, "NOMINATION"]
     ]);
 
-    const contributorId = (added.body as { nomination_contributor_id: number })
-      .nomination_contributor_id;
     const removed = await send(
       "delete",
       `/admin/nominations/${nomination.id}/contributors/${contributorId}`

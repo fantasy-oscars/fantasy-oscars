@@ -61,8 +61,13 @@ export function NominationEditModal(props: {
   >;
   onAddContributor: (
     nominationId: number,
-    input: { person_id?: number; name?: string; tmdb_id?: number }
-  ) => Promise<void>;
+    input: {
+      person_id?: number;
+      name?: string;
+      tmdb_id?: number;
+      role_label?: string;
+    }
+  ) => Promise<{ ok: true } | { ok: false; error: string }>;
   onRemoveContributor: (
     nominationId: number,
     nominationContributorId: number
@@ -115,11 +120,9 @@ export function NominationEditModal(props: {
         };
       })()
     : null;
-  const filmLinked = Boolean(film?.tmdb_id);
-
-  const { filmCredits, setFilmCredits } = useFilmCredits({
+  const { filmCredits, filmCreditsError, setFilmCredits } = useFilmCredits({
     filmId,
-    filmLinked,
+    filmTmdbId: film?.tmdb_id ?? null,
     getFilmCredits
   });
 
@@ -157,6 +160,7 @@ export function NominationEditModal(props: {
             people={people}
             peopleLoading={peopleLoading}
             filmCredits={filmCredits}
+            filmCreditsError={filmCreditsError}
             onLinkPerson={onLinkPerson}
             onAddContributor={onAddContributor}
             onRemoveContributor={onRemoveContributor}

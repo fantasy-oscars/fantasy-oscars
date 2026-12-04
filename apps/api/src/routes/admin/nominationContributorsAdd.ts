@@ -30,7 +30,8 @@ export function registerAdminNominationContributorsAddRoute({
         const {
           person_id: personId,
           name,
-          tmdb_id: tmdbId
+          tmdb_id: tmdbId,
+          role_label: roleLabel
         } = parseBody(adminContributorAddBody, req.body);
         const result = await runInTransaction(client as Pool, async (tx) => {
           const { rows: metaRows } = await query<{ ceremony_id: number; status: string }>(
@@ -102,9 +103,9 @@ export function registerAdminNominationContributorsAddRoute({
           const { rows: insertedRows } = await query<{ id: number }>(
             tx,
             `INSERT INTO nomination_contributor (nomination_id, person_id, role_label, sort_order)
-             VALUES ($1, $2, NULL, $3)
+             VALUES ($1, $2, $3, $4)
              RETURNING id::int`,
-            [nominationId, resolvedPersonId, nextSortOrder]
+            [nominationId, resolvedPersonId, roleLabel || null, nextSortOrder]
           );
           const nominationContributorId = insertedRows[0]?.id ?? null;
           if (!nominationContributorId)
