@@ -704,6 +704,31 @@ export async function getCeremonySummary(
 // Mappings
 // ---------------------------------------------------------------------------
 
+export async function listActingMappedCategoryEditionIds(
+  client: DbClient,
+  categoryEditionIds: number[]
+): Promise<number[]> {
+  if (categoryEditionIds.length === 0) return [];
+  const { rows } = await query<{ category_edition_id: number }>(
+    client,
+    `SELECT DISTINCT m.category_edition_id::int
+     FROM circuit_mapping m
+     JOIN circuit_category cc ON cc.id = m.circuit_category_id
+     WHERE m.category_edition_id = ANY($1::int[])
+       AND cc.kind = 'ACTING'`,
+    [categoryEditionIds]
+  );
+  return rows.map((row) => row.category_edition_id);
+}
+
+export async function hasActingCircuitMappingForCategoryEdition(
+  client: DbClient,
+  categoryEditionId: number
+): Promise<boolean> {
+  const ids = await listActingMappedCategoryEditionIds(client, [categoryEditionId]);
+  return ids.length > 0;
+}
+
 export async function isCeremonyInCircuit(
   client: DbClient,
   circuitId: number,

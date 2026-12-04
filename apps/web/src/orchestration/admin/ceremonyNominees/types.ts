@@ -37,6 +37,7 @@ export type NominationRow = {
   performer_name?: string | null;
   performer_character?: string | null;
   contributors?: NominationContributorRow[];
+  has_acting_circuit_mapping?: boolean;
 };
 
 export type PersonSearchRow = {

@@ -6,9 +6,10 @@ import { useFilmCredits } from "./useFilmCredits";
 
 export function NominationEditModal(props: {
   opened: boolean;
-  displayOnlyContributors: boolean;
+  isCeremonyOpen: boolean;
   nomination: null | {
     id: number;
+    has_acting_circuit_mapping?: boolean;
     display_film_id?: number | null;
     display_film_tmdb_id?: number | null;
     film_title?: string | null;
@@ -86,7 +87,7 @@ export function NominationEditModal(props: {
 }) {
   const {
     opened,
-    displayOnlyContributors,
+    isCeremonyOpen,
     nomination,
     films,
     setPeopleQuery,
@@ -133,6 +134,8 @@ export function NominationEditModal(props: {
       .slice()
       .sort((a, b) => a.sort_order - b.sort_order);
   }, [nomination?.contributors]);
+  const contributorAssociationsLocked =
+    isCeremonyOpen && nomination?.has_acting_circuit_mapping !== false;
 
   return (
     <Modal
@@ -148,7 +151,7 @@ export function NominationEditModal(props: {
           <NominationEditFilmSection
             nominationFilmTitle={nomination.film_title ?? "—"}
             film={film}
-            displayOnlyContributors={displayOnlyContributors}
+            filmLinksLocked={isCeremonyOpen}
             onLinkFilm={onLinkFilm}
             onAfterLinkChange={() => {
               // Ensure contributor pickers don't show stale credits after unlinking/relinking.
@@ -158,7 +161,8 @@ export function NominationEditModal(props: {
 
           <NominationEditPeopleSection
             nominationId={nomination.id}
-            displayOnlyContributors={displayOnlyContributors}
+            isCeremonyOpen={isCeremonyOpen}
+            contributorAssociationsLocked={contributorAssociationsLocked}
             contributors={contributorRows}
             onPeopleQueryChange={setPeopleQuery}
             people={people}

@@ -27,7 +27,8 @@ type CreditPerson = NonNullable<NonNullable<FilmCredits["cast"]>[number]>;
 
 export function NominationEditPeopleSection(props: {
   nominationId: number;
-  displayOnlyContributors: boolean;
+  isCeremonyOpen: boolean;
+  contributorAssociationsLocked: boolean;
   contributors: NominationContributorRow[];
   onPeopleQueryChange: (q: string) => void;
   people: Array<{ id: number; full_name: string; tmdb_id: number | null }>;
@@ -72,7 +73,8 @@ export function NominationEditPeopleSection(props: {
 }) {
   const {
     nominationId,
-    displayOnlyContributors,
+    isCeremonyOpen,
+    contributorAssociationsLocked,
     contributors,
     onPeopleQueryChange,
     people,
@@ -252,10 +254,11 @@ export function NominationEditPeopleSection(props: {
       <Text className="muted" size="xs">
         Changes here apply only to this nomination.
       </Text>
-      {displayOnlyContributors ? (
+      {isCeremonyOpen ? (
         <Text className="muted" size="xs" role="status">
-          Only display name, role, and photo overrides can be changed after the ceremony
-          opens. Adding, removing, or linking people is locked.
+          {contributorAssociationsLocked
+            ? "This category affects Circuit person matching. Contributor associations are locked while the ceremony is open; display overrides remain editable."
+            : "This category does not use Circuit person matching. You can add or remove contributor associations as display-only details; changing existing TMDB links remains locked."}
         </Text>
       ) : null}
       {filmCreditsError ? (
@@ -297,7 +300,7 @@ export function NominationEditPeopleSection(props: {
                   </Box>
 
                   <Group gap="xs" wrap="nowrap">
-                    {!displayOnlyContributors ? (
+                    {!isCeremonyOpen ? (
                       <>
                         <ActionIcon
                           variant="subtle"
@@ -329,6 +332,23 @@ export function NominationEditPeopleSection(props: {
                           </Text>
                         </ActionIcon>
                       </>
+                    ) : null}
+                    {!contributorAssociationsLocked && isCeremonyOpen ? (
+                      <ActionIcon
+                        variant="subtle"
+                        aria-label="Remove contributor"
+                        onClick={() => {
+                          if (!c.nomination_contributor_id) return;
+                          void onRemoveContributor(
+                            nominationId,
+                            c.nomination_contributor_id
+                          );
+                        }}
+                      >
+                        <Text component="span" className="gicon" aria-hidden="true">
+                          {String.fromCharCode(0xe872)}
+                        </Text>
+                      </ActionIcon>
                     ) : null}
                     <ActionIcon
                       variant="subtle"
@@ -431,7 +451,7 @@ export function NominationEditPeopleSection(props: {
         </Stack>
       )}
 
-      {personLinkOpenId && !displayOnlyContributors ? (
+      {personLinkOpenId && !isCeremonyOpen ? (
         <Group mt="xs" align="flex-end" wrap="wrap">
           <TextInput
             label="TMDB person id"
@@ -528,7 +548,7 @@ export function NominationEditPeopleSection(props: {
         </Group>
       ) : null}
 
-      {!displayOnlyContributors ? (
+      {!contributorAssociationsLocked ? (
         <Group mt="sm" align="flex-end" wrap="wrap">
           <Box className="fo-flexFieldMd">
             <ContributorCombobox

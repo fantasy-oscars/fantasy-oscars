@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { AuthedRequest } from "../../auth/middleware.js";
 import { type DbClient, query, runInTransaction } from "../../data/db.js";
 import { insertAdminAudit } from "../../data/repositories/adminAuditRepository.js";
+import { hasActingCircuitMappingForCategoryEdition } from "../../data/repositories/circuitRepository.js";
 import { rebuildCircuitScoresAfterWrite } from "../../services/circuit/circuitScoring.js";
 import { hasDraftsStartedForCeremony } from "../../data/repositories/draftRepository.js";
 import { AppError, validationError } from "../../errors.js";
@@ -34,9 +35,15 @@ export function registerAdminNominationContributorsAddRoute({
           role_label: roleLabel
         } = parseBody(adminContributorAddBody, req.body);
         const result = await runInTransaction(client as Pool, async (tx) => {
-          const { rows: metaRows } = await query<{ ceremony_id: number; status: string }>(
+          const { rows: metaRows } = await query<{
+            ceremony_id: number;
+            category_edition_id: number;
+            status: string;
+          }>(
             tx,
-            `SELECT ce.ceremony_id::int AS ceremony_id, c.status
+            `SELECT ce.ceremony_id::int AS ceremony_id,
+                    ce.id::int AS category_edition_id,
+                    c.status
              FROM nomination n
              JOIN category_edition ce ON ce.id = n.category_edition_id
              JOIN ceremony c ON c.id = ce.ceremony_id
@@ -45,14 +52,29 @@ export function registerAdminNominationContributorsAddRoute({
           );
           const meta = metaRows[0];
           if (!meta) throw new AppError("NOT_FOUND", 404, "Nomination not found");
-          assertCeremonyContentEditable(meta.status);
-          const draftsStarted = await hasDraftsStartedForCeremony(tx, meta.ceremony_id);
-          if (draftsStarted) {
-            throw new AppError(
-              "DRAFTS_LOCKED",
-              409,
-              "Nominee structural changes are locked after drafts start"
-            );
+          if (meta.status === "ACTIVE") {
+            if (
+              await hasActingCircuitMappingForCategoryEdition(
+                tx,
+                meta.category_edition_id
+              )
+            ) {
+              throw new AppError(
+                "CEREMONY_CONTENT_LOCKED",
+                409,
+                "Contributor changes can affect Circuit scoring for this category"
+              );
+            }
+          } else {
+            assertCeremonyContentEditable(meta.status);
+            const draftsStarted = await hasDraftsStartedForCeremony(tx, meta.ceremony_id);
+            if (draftsStarted) {
+              throw new AppError(
+                "DRAFTS_LOCKED",
+                409,
+                "Nominee structural changes are locked after drafts start"
+              );
+            }
           }
 
           let resolvedPersonId: number | null = null;

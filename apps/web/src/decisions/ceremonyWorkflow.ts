@@ -43,7 +43,7 @@ const STEP_META: Record<CeremonyWorkflowStepId, CeremonyWorkflowStepMeta> = {
     label: "Publish",
     nextLabel: "Publish ceremony",
     description:
-      "Make the ceremony visible. Nomination structure stays editable until it opens for leagues; contributor display overrides remain available afterward.",
+      "Make the ceremony visible. Nomination structure stays editable until it opens for leagues; display-only contributors can still be added to categories where they do not affect scoring.",
     cta: "Open publish"
   },
   open: {
@@ -51,7 +51,7 @@ const STEP_META: Record<CeremonyWorkflowStepId, CeremonyWorkflowStepMeta> = {
     label: "Open for leagues",
     nextLabel: "Open for leagues",
     description:
-      "Let leagues create seasons and drafts. This locks categories, nominations, and contributor associations; display overrides remain available.",
+      "Let leagues create seasons and drafts. This locks categories and nominations, and locks contributor associations wherever they affect scoring.",
     cta: "Open for leagues"
   },
   results: {

@@ -19,7 +19,7 @@ import { normalizeFilmTitleForTmdbQuery } from "@/lib/films";
 
 export function NominationEditFilmSection(props: {
   nominationFilmTitle: string;
-  displayOnlyContributors: boolean;
+  filmLinksLocked: boolean;
   film: null | { id: number; title: string; tmdb_id?: number | null };
   onLinkFilm: (
     filmId: number,
@@ -39,13 +39,8 @@ export function NominationEditFilmSection(props: {
   const tmdbCombobox = useCombobox({
     onDropdownClose: () => tmdbCombobox.resetSelectedOption()
   });
-  const {
-    film,
-    nominationFilmTitle,
-    displayOnlyContributors,
-    onLinkFilm,
-    onAfterLinkChange
-  } = props;
+  const { film, nominationFilmTitle, filmLinksLocked, onLinkFilm, onAfterLinkChange } =
+    props;
 
   const filmId = film?.id ?? null;
   const filmLinked = Boolean(film?.tmdb_id);
@@ -132,7 +127,7 @@ export function NominationEditFilmSection(props: {
                 link_off
               </Text>
             ) : null}
-            {!displayOnlyContributors ? (
+            {!filmLinksLocked ? (
               <ActionIcon
                 variant="subtle"
                 aria-label="Link film to TMDB"
@@ -159,12 +154,12 @@ export function NominationEditFilmSection(props: {
         {film ? film.title : nominationFilmTitle}
       </Text>
       <Text className="muted" size="xs">
-        {displayOnlyContributors
+        {filmLinksLocked
           ? "Film links are locked after the ceremony opens."
           : "Changes here affect every nomination that references this film."}
       </Text>
 
-      {filmId && filmLinkOpen && !displayOnlyContributors ? (
+      {filmId && filmLinkOpen && !filmLinksLocked ? (
         <Group mt="xs" align="flex-end" wrap="wrap">
           <Combobox
             store={tmdbCombobox}

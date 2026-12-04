@@ -209,7 +209,7 @@ export function AdminCeremoniesNomineesScreen(props: {
 
       <NominationEditModal
         opened={editOpen}
-        displayOnlyContributors={ceremonyStatus === "ACTIVE"}
+        isCeremonyOpen={ceremonyStatus === "ACTIVE"}
         nomination={
           editingNominationId
             ? (nominations.find((n) => n.id === editingNominationId) ?? null)
