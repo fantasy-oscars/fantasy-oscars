@@ -203,18 +203,18 @@ export function FilmCombobox(props: {
           const picked = tmdbResults.find((r) => r.tmdb_id === tmdbId);
           if (!picked) return;
           if (picked.linked_film_id) {
-            onSelectFilm?.({
-              id: picked.linked_film_id,
-              title: picked.linked_film_title ?? picked.title,
-              release_year: picked.release_year,
-              tmdb_id: picked.tmdb_id
-            });
             onChange(
               formatFilmTitleWithYear(
                 picked.linked_film_title ?? picked.title,
                 picked.release_year
               )
             );
+            onSelectFilm?.({
+              id: picked.linked_film_id,
+              title: picked.linked_film_title ?? picked.title,
+              release_year: picked.release_year,
+              tmdb_id: picked.tmdb_id
+            });
             setMode("tmdb");
             combobox.closeDropdown();
             return;
