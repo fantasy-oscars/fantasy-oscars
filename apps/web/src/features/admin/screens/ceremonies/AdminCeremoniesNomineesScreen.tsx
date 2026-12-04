@@ -224,8 +224,8 @@ export function AdminCeremoniesNomineesScreen(props: {
         onLinkPerson={linkPersonTmdb}
         getFilmCredits={(filmId) => o.actions.getFilmCredits(filmId)}
         onAddContributor={async (nominationId, input) => {
-          const ok = await addNominationContributor(nominationId, input);
-          if (ok) {
+          const result = await addNominationContributor(nominationId, input);
+          if (result.ok) {
             notify({
               id: "admin.nominees.contributor.add.success",
               severity: "success",
@@ -236,6 +236,7 @@ export function AdminCeremoniesNomineesScreen(props: {
               message: "Contributor added"
             });
           }
+          return result;
         }}
         onRemoveContributor={async (nominationId, nominationContributorId) => {
           const ok = await removeNominationContributor(

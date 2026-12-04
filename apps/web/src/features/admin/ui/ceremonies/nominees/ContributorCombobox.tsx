@@ -1,7 +1,14 @@
 import { Combobox, InputBase, Text, useCombobox } from "@ui";
 
 export type ContributorOption =
-  | { kind: "tmdb"; value: string; label: string; name: string; tmdb_id: number }
+  | {
+      kind: "tmdb";
+      value: string;
+      label: string;
+      name: string;
+      tmdb_id: number;
+      role_label?: string;
+    }
   | { kind: "person"; value: string; label: string; name: string; person_id: number }
   | { kind: "create"; value: string; label: string; name: string };
 

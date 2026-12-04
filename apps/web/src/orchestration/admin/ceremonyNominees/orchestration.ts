@@ -5,7 +5,7 @@ import { buildCategoryLabelById } from "../../../decisions/admin/nomineeLists";
 import type { CandidateFilm, CeremonyCategory } from "./types";
 import {
   fetchAllFilms,
-  getFilmCreditsRaw,
+  getFilmCreditsFromTmdb,
   patchFilmTmdbId,
   patchPersonTmdbId
 } from "./actions";
@@ -253,12 +253,13 @@ export function useAdminCeremonyNomineesOrchestration(args: {
     [loadManualContext, loadNominations]
   );
 
-  const getFilmCredits = useCallback(async (filmId: number) => {
-    if (!Number.isFinite(filmId) || filmId <= 0) return null;
-    const res = await getFilmCreditsRaw(filmId);
-    if (!res.ok) return null;
-    const creditsUnknown = res.data?.credits ?? null;
-    return creditsUnknown && typeof creditsUnknown === "object" ? creditsUnknown : null;
+  const getFilmCredits = useCallback(async (tmdbId: number) => {
+    if (!Number.isFinite(tmdbId) || tmdbId <= 0) {
+      throw new Error("This film isn't linked to TMDB.");
+    }
+    const res = await getFilmCreditsFromTmdb(tmdbId);
+    if (!res.ok) throw new Error(res.error ?? "Failed to load film credits from TMDB.");
+    return res.data ?? null;
   }, []);
 
   return {

@@ -106,19 +106,25 @@ export function useCeremonyNominations(args: {
   const addNominationContributor = useCallback(
     async (
       nominationId: number,
-      input: { person_id?: number; name?: string; tmdb_id?: number }
+      input: {
+        person_id?: number;
+        name?: string;
+        tmdb_id?: number;
+        role_label?: string;
+      }
     ) => {
       setManualLoading(true);
       setManualState(null);
       const res = await postNominationContributorReq(nominationId, input);
       setManualLoading(false);
       if (!res.ok) {
-        setManualState({ ok: false, message: res.error ?? "Failed to add contributor" });
-        return false;
+        const error = res.error ?? "Failed to add contributor";
+        setManualState({ ok: false, message: error });
+        return { ok: false as const, error };
       }
       setManualState({ ok: true, message: "Contributor added" });
       await loadNominations();
-      return true;
+      return { ok: true as const };
     },
     [loadNominations, setManualLoading, setManualState]
   );

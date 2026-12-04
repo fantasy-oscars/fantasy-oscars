@@ -6,7 +6,10 @@ import {
   ContributorCombobox,
   type ContributorOption
 } from "@/features/admin/ui/ceremonies/nominees/ContributorCombobox";
+import { FormStatus } from "@/shared/forms";
 import type { FilmCredits } from "./useFilmCredits";
+
+type AddContributorResult = { ok: true } | { ok: false; error: string };
 
 type NominationContributorRow = {
   nomination_contributor_id?: number;
@@ -29,6 +32,7 @@ export function NominationEditPeopleSection(props: {
   people: Array<{ id: number; full_name: string; tmdb_id: number | null }>;
   peopleLoading: boolean;
   filmCredits: FilmCredits | null;
+  filmCreditsError: string | null;
   onLinkPerson: (
     personId: number,
     tmdbId: number | null
@@ -44,8 +48,13 @@ export function NominationEditPeopleSection(props: {
   >;
   onAddContributor: (
     nominationId: number,
-    input: { person_id?: number; name?: string; tmdb_id?: number }
-  ) => Promise<void>;
+    input: {
+      person_id?: number;
+      name?: string;
+      tmdb_id?: number;
+      role_label?: string;
+    }
+  ) => Promise<AddContributorResult>;
   onRemoveContributor: (
     nominationId: number,
     nominationContributorId: number
@@ -67,6 +76,7 @@ export function NominationEditPeopleSection(props: {
     people,
     peopleLoading,
     filmCredits,
+    filmCreditsError,
     onLinkPerson,
     onAddContributor,
     onRemoveContributor,
@@ -162,8 +172,13 @@ export function NominationEditPeopleSection(props: {
   }, [filmCredits]);
 
   const creditOptions = useMemo(() => {
-    const opts: Array<{ tmdb_id: number; name: string; label: string; search: string }> =
-      [];
+    const opts: Array<{
+      tmdb_id: number;
+      name: string;
+      label: string;
+      role_label: string;
+      search: string;
+    }> = [];
     for (const [tmdbId, info] of creditByPersonId.entries()) {
       const jobs: string[] = [];
       for (const j of info.crewJobs) jobs.push(j);
@@ -176,6 +191,7 @@ export function NominationEditPeopleSection(props: {
         tmdb_id: tmdbId,
         name: info.name,
         label,
+        role_label: jobs.join(", "),
         search: normalizeForSearch(`${info.name} ${jobs.join(" ")}`)
       });
     }
@@ -195,7 +211,8 @@ export function NominationEditPeopleSection(props: {
               value: `tmdb:${c.tmdb_id}`,
               label: c.label,
               name: c.name,
-              tmdb_id: c.tmdb_id
+              tmdb_id: c.tmdb_id,
+              role_label: c.role_label
             }))
         : [];
     const fromPeople =
@@ -233,6 +250,9 @@ export function NominationEditPeopleSection(props: {
       <Text className="muted" size="xs">
         Changes here apply only to this nomination.
       </Text>
+      {filmCreditsError ? (
+        <FormStatus loading={false} result={{ ok: false, message: filmCreditsError }} />
+      ) : null}
 
       {contributorRows.length === 0 ? (
         <Text className="muted" size="sm" mt="xs">
@@ -508,15 +528,30 @@ export function NominationEditPeopleSection(props: {
             options={contributorComboboxOptions}
             disabled={peopleLoading}
             onSubmit={async (picked) => {
-              if (picked.kind === "tmdb") {
-                await onAddContributor(nominationId, {
-                  tmdb_id: picked.tmdb_id,
-                  name: picked.name
+              const result =
+                picked.kind === "tmdb"
+                  ? await onAddContributor(nominationId, {
+                      tmdb_id: picked.tmdb_id,
+                      name: picked.name,
+                      role_label: picked.role_label
+                    })
+                  : picked.kind === "person"
+                    ? await onAddContributor(nominationId, {
+                        person_id: picked.person_id
+                      })
+                    : await onAddContributor(nominationId, { name: picked.name });
+              if (!result.ok) {
+                notify({
+                  id: "admin.nominees.contributor.add.error",
+                  severity: "error",
+                  trigger_type: "user_action",
+                  scope: "local",
+                  durability: "ephemeral",
+                  requires_decision: false,
+                  title: "Could not add contributor",
+                  message: result.error
                 });
-              } else if (picked.kind === "person") {
-                await onAddContributor(nominationId, { person_id: picked.person_id });
-              } else if (picked.kind === "create") {
-                await onAddContributor(nominationId, { name: picked.name });
+                return;
               }
               setPendingContributorInput("");
               onPeopleQueryChange("");
@@ -528,11 +563,26 @@ export function NominationEditPeopleSection(props: {
           variant="subtle"
           onClick={() => {
             if (pendingContributorInput.trim()) {
-              void onAddContributor(nominationId, {
-                name: pendingContributorInput.trim()
-              });
-              setPendingContributorInput("");
-              onPeopleQueryChange("");
+              void (async () => {
+                const result = await onAddContributor(nominationId, {
+                  name: pendingContributorInput.trim()
+                });
+                if (!result.ok) {
+                  notify({
+                    id: "admin.nominees.contributor.add.error",
+                    severity: "error",
+                    trigger_type: "user_action",
+                    scope: "local",
+                    durability: "ephemeral",
+                    requires_decision: false,
+                    title: "Could not add contributor",
+                    message: result.error
+                  });
+                  return;
+                }
+                setPendingContributorInput("");
+                onPeopleQueryChange("");
+              })();
             }
           }}
           disabled={!pendingContributorInput.trim()}

@@ -623,7 +623,8 @@ export const adminContributorAddBody = z
   .object({
     person_id: looseNumber,
     name: trimmedOrEmpty,
-    tmdb_id: positiveIntOrNull("TMDB ID must be a positive whole number")
+    tmdb_id: positiveIntOrNull("TMDB ID must be a positive whole number"),
+    role_label: trimmedOrEmpty
   })
   .transform((v, ctx) => {
     if (!v.person_id && !v.name) {
