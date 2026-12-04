@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { fetchJson } from "../../../lib/api";
 import { formatFilmTitleWithYear, parseFilmTitleWithYear } from "../../../lib/films";
@@ -9,13 +9,8 @@ import {
   type CreditOption,
   type FilmCredits
 } from "../../../decisions/admin/nomineeCredits";
-import { matchFilmByTitle } from "../../../decisions/admin/nomineeFilmMatch";
 import { buildSelectedCredits } from "../../../decisions/admin/nomineeLists";
 import type { CandidateFilm } from "./types";
-import { fetchAllFilms } from "./actions";
-
-const MULTIPLE_MATCH_MESSAGE =
-  "Multiple films match. Please select a specific film (with year) or type the numeric id.";
 
 /** Film + contributor selection state for the manual "add nominee" form. */
 export function useNomineeFilmEntry(args: {
@@ -38,6 +33,7 @@ export function useNomineeFilmEntry(args: {
   >([]);
   const [pendingContributorInput, setPendingContributorInput] = useState<string>("");
   const [creditQuery, setCreditQuery] = useState("");
+  const creditsRequestSequence = useRef(0);
 
   const creditByPersonId = useMemo(() => {
     return buildCreditByPersonId(credits);
@@ -53,9 +49,11 @@ export function useNomineeFilmEntry(args: {
 
   /** Clears the film, credits and contributor selection (not the song title or category). */
   const resetFilmEntry = useCallback(() => {
+    creditsRequestSequence.current += 1;
     setFilmInput("");
     setSelectedFilmId(null);
     setFilmTitleFallback("");
+    setCreditsLoading(false);
     setCredits(null);
     setCreditsState(null);
     setSelectedContributors([]);
@@ -63,33 +61,57 @@ export function useNomineeFilmEntry(args: {
     setCreditQuery("");
   }, []);
 
-  const loadFilmCredits = useCallback(async (id: number) => {
+  const loadFilmCredits = useCallback(async (tmdbId: number) => {
+    const requestSequence = ++creditsRequestSequence.current;
     setCreditsLoading(true);
-    const res = await fetchJson<{ credits: FilmCredits | null }>(
-      `/admin/films/${id}/credits`,
-      { method: "GET" }
-    );
+    const res = await fetchJson<{
+      cast: FilmCredits["cast"];
+      crew: FilmCredits["crew"];
+    }>(`/contenders/films/${tmdbId}/credits`, { method: "GET" });
+    if (requestSequence !== creditsRequestSequence.current) return false;
     setCreditsLoading(false);
     if (!res.ok) {
       setCredits(null);
-      setCreditsState({ ok: false, message: res.error ?? "Failed to load credits" });
+      setCreditsState({
+        ok: false,
+        message: res.error ?? "Failed to load credits from TMDB"
+      });
       return false;
     }
-    setCredits(res.data?.credits ?? null);
+    const loadedCredits = res.data
+      ? { cast: res.data.cast ?? [], crew: res.data.crew ?? [] }
+      : null;
+    setCredits(loadedCredits);
+    const hasCredits = Boolean(
+      loadedCredits?.cast?.length || loadedCredits?.crew?.length
+    );
     setCreditsState({
       ok: true,
-      message: res.data?.credits
-        ? "Credits loaded"
-        : "No credits stored for this film yet"
+      message: hasCredits
+        ? "Credits loaded from TMDB"
+        : "TMDB lists no credits for this film yet"
     });
     return true;
   }, []);
 
   const selectResolvedFilm = useCallback(
-    async (id: number) => {
+    async (film: CandidateFilm) => {
+      const id = Number(film.id);
       setSelectedFilmId(id);
       setFilmTitleFallback("");
-      if (await loadFilmCredits(id)) {
+      if (Number.isInteger(film.tmdb_id) && Number(film.tmdb_id) > 0) {
+        if (await loadFilmCredits(Number(film.tmdb_id))) {
+          setPendingContributorInput("");
+          setCreditQuery("");
+        }
+      } else {
+        creditsRequestSequence.current += 1;
+        setCreditsLoading(false);
+        setCredits(null);
+        setCreditsState({
+          ok: false,
+          message: "This film isn't linked to TMDB, so its credits can't be loaded."
+        });
         setPendingContributorInput("");
         setCreditQuery("");
       }
@@ -97,16 +119,13 @@ export function useNomineeFilmEntry(args: {
     [loadFilmCredits]
   );
 
-  const flagAmbiguousTitle = useCallback((title: string) => {
-    setSelectedFilmId(null);
-    setFilmTitleFallback(title);
-    setCredits(null);
-    setCreditsState({ ok: false, message: MULTIPLE_MATCH_MESSAGE });
-  }, []);
-
   const resolveFilmSelection = useCallback(
     async (value: string) => {
+      creditsRequestSequence.current += 1;
       setFilmInput(value);
+      setSelectedFilmId(null);
+      setFilmTitleFallback("");
+      setCreditsLoading(false);
       setCredits(null);
       setCreditsState(null);
       setSelectedContributors([]);
@@ -114,94 +133,58 @@ export function useNomineeFilmEntry(args: {
       setCreditQuery("");
 
       const trimmed = value.trim();
-      if (!trimmed) {
-        setSelectedFilmId(null);
-        setFilmTitleFallback("");
-        return;
-      }
-
-      // Numeric input -> treat as id.
-      if (/^[0-9]+$/.test(trimmed)) {
-        const id = Number(trimmed);
-        if (Number.isFinite(id) && id > 0) {
-          await selectResolvedFilm(id);
-          return;
-        }
-      }
-
-      const parsed = parseFilmTitleWithYear(trimmed);
-      const local = matchFilmByTitle(films, parsed);
-
-      if (local.ambiguous) {
-        flagAmbiguousTitle(parsed.title);
-        return;
-      }
-
-      if (local.exact) {
-        await selectResolvedFilm(local.exact.id);
-        return;
-      }
-
-      // If local cache misses, query backend and merge results so search can find films
-      // added outside this screen without requiring a full reload.
-      const remoteRes = await fetchAllFilms(parsed.title);
-      if (remoteRes.ok) {
-        const remoteFilms = remoteRes.films;
-        setFilms((prev) => {
-          const byId = new Map<number, CandidateFilm>();
-          for (const f of prev) byId.set(f.id, f);
-          for (const f of remoteFilms) byId.set(f.id, f);
-          return Array.from(byId.values());
+      if (!/^[0-9]+$/.test(trimmed)) return;
+      const id = Number(trimmed);
+      if (!Number.isFinite(id) || id <= 0) return;
+      const film = films.find((candidate) => candidate.id === id);
+      if (film) {
+        await selectResolvedFilm(film);
+      } else {
+        setSelectedFilmId(id);
+        setCreditsState({
+          ok: false,
+          message: "This film isn't linked to TMDB, so its credits can't be loaded."
         });
-        const remote = matchFilmByTitle(remoteFilms, parsed);
-
-        if (remote.ambiguous) {
-          flagAmbiguousTitle(parsed.title);
-          return;
-        }
-
-        if (remote.exact) {
-          await selectResolvedFilm(remote.exact.id);
-          return;
-        }
       }
-
-      // Free-text title: allow creating a new film on submission.
-      setSelectedFilmId(null);
-      setFilmTitleFallback(parsed.title);
-      setCredits(null);
-      setCreditsState({
-        ok: true,
-        message: "Will create a new film with this title on save."
-      });
     },
-    [films, flagAmbiguousTitle, selectResolvedFilm, setFilms]
+    [films, selectResolvedFilm]
   );
 
   const selectFilmFromPicker = useCallback(
     async (film: CandidateFilm) => {
       const id = Number(film.id);
       if (!Number.isFinite(id) || id <= 0) return;
+      creditsRequestSequence.current += 1;
       setFilmInput(formatFilmTitleWithYear(film.title, film.release_year ?? null));
       setSelectedFilmId(id);
       setFilmTitleFallback("");
+      setCreditsLoading(false);
       setCredits(null);
       setCreditsState(null);
       setSelectedContributors([]);
       setPendingContributorInput("");
       setCreditQuery("");
 
-      await loadFilmCredits(id);
+      if (Number.isInteger(film.tmdb_id) && Number(film.tmdb_id) > 0) {
+        await loadFilmCredits(Number(film.tmdb_id));
+      } else {
+        setCreditsState({
+          ok: false,
+          message: "This film isn't linked to TMDB, so its credits can't be loaded."
+        });
+      }
     },
     [loadFilmCredits]
   );
 
   const createUnlinkedFilmFromInput = useCallback((input: string) => {
+    creditsRequestSequence.current += 1;
     const parsed = parseFilmTitleWithYear(input.trim());
     if (!parsed.title) return;
     setFilmInput(parsed.title);
     setSelectedFilmId(null);
     setFilmTitleFallback(parsed.title);
+    setCreditsLoading(false);
     setCredits(null);
     setCreditsState({
       ok: true,
@@ -218,9 +201,11 @@ export function useNomineeFilmEntry(args: {
       title: string;
       release_year: number | null;
     }) => {
+      creditsRequestSequence.current += 1;
       setFilmInput(formatFilmTitleWithYear(candidate.title, candidate.release_year));
       setSelectedFilmId(null);
       setFilmTitleFallback("");
+      setCreditsLoading(false);
       setCredits(null);
       setCreditsState(null);
       setSelectedContributors([]);
@@ -283,28 +268,10 @@ export function useNomineeFilmEntry(args: {
       setSelectedFilmId(filmId);
       setFilmInput(formatFilmTitleWithYear(created.title, candidate.release_year));
 
-      const creditsRes = await fetchJson<{ credits: FilmCredits | null }>(
-        `/admin/films/${filmId}/credits`,
-        { method: "GET" }
-      );
+      await loadFilmCredits(candidate.tmdb_id);
       setManualLoading(false);
-      if (!creditsRes.ok) {
-        setCredits(null);
-        setCreditsState({
-          ok: false,
-          message: creditsRes.error ?? "Failed to load credits"
-        });
-        return;
-      }
-      setCredits(creditsRes.data?.credits ?? null);
-      setCreditsState({
-        ok: true,
-        message: creditsRes.data?.credits
-          ? "Film linked and credits loaded"
-          : "Film linked. No credits stored for this film yet"
-      });
     },
-    [setFilms, setManualLoading, setManualState]
+    [loadFilmCredits, setFilms, setManualLoading, setManualState]
   );
 
   return {
