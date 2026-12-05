@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type {
+  CircuitCandidate,
   CircuitCeremonyBreakdown,
   CircuitLeagueDetail,
   CircuitRoster,
@@ -10,6 +11,7 @@ import type {
 import { circuitStandingsVisible } from "../decisions/circuitStandings";
 import { errorCode, errorMessage, errorRequestId } from "./query/errors";
 import {
+  circuitCandidatesQuery,
   circuitCeremonyBreakdownQuery,
   circuitFinalRostersQuery,
   circuitLeagueQuery,
@@ -58,6 +60,11 @@ export type CircuitCeremonyBreakdownView =
   | { state: "loading" }
   | LoadError
   | { state: "ready"; detail: CircuitLeagueDetail; breakdown: CircuitCeremonyBreakdown };
+
+export type CircuitCandidatesView =
+  | { state: "loading" }
+  | LoadError
+  | { state: "ready"; detail: CircuitLeagueDetail; candidates: CircuitCandidate[] };
 
 function loadError(err: unknown, fallback: string): LoadError {
   const code = errorCode(err);
@@ -183,5 +190,42 @@ export function useCircuitCeremonyBreakdownOrchestration(input: {
     breakdownQuery.error
   ]);
 
+  return { view };
+}
+
+export function useCircuitCandidatesOrchestration(input: { circuitLeagueId: number }) {
+  const { circuitLeagueId } = input;
+  const valid = validId(circuitLeagueId);
+  const detailQuery = useQuery({
+    ...circuitLeagueQuery(circuitLeagueId),
+    enabled: valid
+  });
+  const candidatesQuery = useQuery({
+    ...circuitCandidatesQuery(circuitLeagueId),
+    enabled: valid
+  });
+  const detail = detailQuery.data;
+  useCircuitScoreSocket({
+    circuitLeagueId,
+    enabled: valid && (detail?.viewer.is_member ?? false)
+  });
+
+  const view = useMemo<CircuitCandidatesView>(() => {
+    if (!valid) return { state: "error", message: "Season not found", notFound: true };
+    if (detailQuery.isError) return loadError(detailQuery.error, "Unable to load season");
+    if (candidatesQuery.isError) {
+      return loadError(candidatesQuery.error, "Unable to load candidates");
+    }
+    if (!detail || !candidatesQuery.data) return { state: "loading" };
+    return { state: "ready", detail, candidates: candidatesQuery.data };
+  }, [
+    valid,
+    detail,
+    detailQuery.isError,
+    detailQuery.error,
+    candidatesQuery.data,
+    candidatesQuery.isError,
+    candidatesQuery.error
+  ]);
   return { view };
 }

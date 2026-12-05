@@ -17,11 +17,12 @@ describe("circuitSeasonTiles", () => {
     ).toMatchObject({ description: "Queue contenders before the draft starts." });
   });
 
-  it("offers four tiles while drafting", () => {
+  it("offers six tiles while drafting", () => {
     expect(titles("DRAFTING")).toEqual([
       "Draft room",
       "Your roster",
       "Transactions",
+      "Candidates",
       "Timeline",
       "Rules"
     ]);
@@ -31,7 +32,7 @@ describe("circuitSeasonTiles", () => {
     ).toBe("The draft is on. Take your seat.");
   });
 
-  it("offers seven tiles in season, in order, with a line about each", () => {
+  it("offers eight tiles in season, in order, with a line about each", () => {
     expect(
       circuitSeasonTiles({ status: "IN_SEASON", isMember: true, passPicks: [] }).map(
         (t) => [t.key, t.title, t.description]
@@ -40,6 +41,7 @@ describe("circuitSeasonTiles", () => {
       ["draft", "Draft board", "Every pick from the draft."],
       ["roster", "Your roster", "Your picks and what they have scored."],
       ["transactions", "Transactions", "Every add and drop, newest first."],
+      ["candidates", "Candidates", "Every held and official candidate, with points."],
       ["waivers", "Waivers", "Claims, priority and results."],
       ["standings", "Standings", "The leaderboard and points by ceremony."],
       ["timeline", "Timeline", "Scoring days and the add/drop windows they open."],

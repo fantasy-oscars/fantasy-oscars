@@ -1238,6 +1238,182 @@ describe("circuit scoring ledger", () => {
         expect(contenders).toBe((await ledgerTotal(alice)) + (await ledgerTotal(bob)));
       });
 
+      it("lists held and official candidates with potential points and only this league's credited owners", async () => {
+        const formerFilm = await insertFilm(db.pool);
+        const formerSelection = await insertSelection(pictureId, formerFilm.id, 5005);
+        await own(bob, formerSelection, DRAFTED, new Date("2026-01-22T18:00:00Z"));
+        await db.pool.query(`UPDATE ceremony SET status = 'PUBLISHED' WHERE id = $1`, [
+          ceremonyId
+        ]);
+        await nominate(formerFilm.id);
+
+        const unheldFilm = await insertFilm(db.pool);
+        await db.pool.query(`UPDATE film SET tmdb_id = 5006 WHERE id = $1`, [
+          unheldFilm.id
+        ]);
+        await nominate(unheldFilm.id);
+
+        const actingCategory = await db.pool.query<{ id: number }>(
+          `INSERT INTO circuit_category
+             (circuit_id, code, name, kind, sort_index)
+           VALUES ($1, 'candidate-actor', 'Best Performer', 'ACTING', 1)
+           RETURNING id::int`,
+          [circuitId]
+        );
+        const actingEdition = await insertCategoryEdition(db.pool, {
+          ceremony_id: ceremonyId,
+          family_id: (await insertCategoryFamily(db.pool)).id,
+          unit_kind: "PERFORMANCE"
+        });
+        await db.pool.query(
+          `INSERT INTO circuit_mapping (circuit_id, category_edition_id, circuit_category_id)
+           VALUES ($1, $2, $3)`,
+          [circuitId, actingEdition.id, actingCategory.rows[0]!.id]
+        );
+        const performer = await insertPerson(db.pool, { full_name: "Nikki" });
+        await db.pool.query(`UPDATE person SET tmdb_id = 7001 WHERE id = $1`, [
+          performer.id
+        ]);
+        const actingFilm = await insertFilm(db.pool);
+        await db.pool.query(`UPDATE film SET tmdb_id = 5007 WHERE id = $1`, [
+          actingFilm.id
+        ]);
+        const actingNomination = await insertNomination(db.pool, {
+          category_edition_id: actingEdition.id,
+          film_id: actingFilm.id
+        });
+        const addedPerformer = await send(
+          "post",
+          `/admin/nominations/${actingNomination.id}/contributors`,
+          { person_id: performer.id }
+        );
+        expect(addedPerformer.status).toBe(201);
+
+        const externalFilm = await insertFilm(db.pool);
+        const externalSelection = await insertSelection(pictureId, externalFilm.id, 5004);
+        const externalLeague = await insertLeague(db.pool, {
+          created_by_user_id: bob.id
+        });
+        const externalCircuitLeague = await db.pool.query<{ id: number }>(
+          `INSERT INTO circuit_league
+             (circuit_id, league_id, status, initialized_at, created_by_user_id)
+           VALUES ($1, $2, 'IN_SEASON', now(), $3)
+           RETURNING id::int`,
+          [circuitId, externalLeague.id, bob.id]
+        );
+        const externalMember = await db.pool.query<{ id: number }>(
+          `INSERT INTO circuit_league_member (circuit_league_id, user_id)
+           VALUES ($1, $2) RETURNING id::int`,
+          [externalCircuitLeague.rows[0]!.id, bob.id]
+        );
+        const externalTransaction = await db.pool.query<{ id: number }>(
+          `INSERT INTO circuit_transaction
+             (circuit_league_id, member_id, kind, add_selection_id)
+           VALUES ($1, $2, 'FREE_AGENT', $3) RETURNING id::int`,
+          [
+            externalCircuitLeague.rows[0]!.id,
+            externalMember.rows[0]!.id,
+            externalSelection
+          ]
+        );
+        await db.pool.query(
+          `INSERT INTO circuit_ownership
+             (circuit_league_id, member_id, selection_id, acquired_at, acquired_transaction_id)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            externalCircuitLeague.rows[0]!.id,
+            externalMember.rows[0]!.id,
+            externalSelection,
+            DRAFTED,
+            externalTransaction.rows[0]!.id
+          ]
+        );
+
+        const response = await api
+          .get(`/circuit-leagues/${circuitLeagueId}/candidates`)
+          .set(as(alice));
+        expect(response.status).toBe(200);
+        const body = response.body as {
+          candidates: Array<{
+            film: { tmdb_id: number };
+            performer: { tmdb_id: number; name: string } | null;
+            points: number;
+            ownership_status: string;
+            owner: { username: string } | null;
+            score_breakdown: Array<{
+              kind: string;
+              candidate_points: number;
+              credited_points: number;
+              members: Array<{ username: string; points: number }>;
+            }>;
+          }>;
+        };
+        const byFilm = new Map(
+          body.candidates.map((candidate) => [candidate.film.tmdb_id, candidate])
+        );
+        expect(byFilm.get(5001)).toMatchObject({
+          points: 3,
+          ownership_status: "CURRENT",
+          owner: { username: "bob" },
+          score_breakdown: expect.arrayContaining([
+            expect.objectContaining({
+              kind: "NOMINATION",
+              candidate_points: 1,
+              credited_points: 1,
+              members: [expect.objectContaining({ username: "alice", points: 1 })]
+            }),
+            expect.objectContaining({
+              kind: "WIN",
+              candidate_points: 2,
+              credited_points: 2,
+              members: [expect.objectContaining({ username: "bob", points: 2 })]
+            })
+          ])
+        });
+        expect(byFilm.get(5005)).toMatchObject({
+          points: 1,
+          ownership_status: "FORMER",
+          owner: null,
+          score_breakdown: [
+            expect.objectContaining({
+              kind: "NOMINATION",
+              candidate_points: 1,
+              credited_points: 1,
+              members: [expect.objectContaining({ username: "bob", points: 1 })]
+            })
+          ]
+        });
+        expect(byFilm.get(5006)).toMatchObject({
+          points: 1,
+          ownership_status: "NEVER",
+          owner: null,
+          score_breakdown: [
+            expect.objectContaining({
+              candidate_points: 1,
+              credited_points: 0,
+              members: []
+            })
+          ]
+        });
+        expect(byFilm.get(5007)).toMatchObject({
+          key: `${actingCategory.rows[0]!.id}:5007:7001`,
+          performer: { tmdb_id: 7001, name: "Nikki" },
+          points: 1,
+          ownership_status: "NEVER"
+        });
+        const officialSelections = await db.pool.query(
+          `SELECT 1 FROM circuit_selection WHERE film_tmdb_id IN (5006, 5007)`
+        );
+        expect(officialSelections.rows).toEqual([]);
+        expect(byFilm.has(5004)).toBe(false);
+
+        const outsider = await insertUser(db.pool, { username: "outsider" });
+        const denied = await api
+          .get(`/circuit-leagues/${circuitLeagueId}/candidates`)
+          .set(as(outsider));
+        expect(denied.status).toBe(404);
+      });
+
       it("report who holds a contender in the season when the picker names it", async () => {
         const freeId = await insertSelection(
           pictureId,

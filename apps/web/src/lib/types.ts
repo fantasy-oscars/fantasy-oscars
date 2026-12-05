@@ -595,6 +595,38 @@ export type CircuitScoringContender = {
 /** `GET /circuit-leagues/:id/standings/contenders`: total descending, then selection id. */
 export type CircuitScoringContenders = { contenders: CircuitScoringContender[] };
 
+/** A candidate row in `GET /circuit-leagues/:id/candidates`. */
+export type CircuitCandidate = {
+  key: string;
+  category: { id: number; name: string; kind: string };
+  film: {
+    tmdb_id: number;
+    title: string;
+    release_year: number | null;
+    poster_url: string | null;
+  };
+  performer: { tmdb_id: number; name: string } | null;
+  points: number;
+  owner: { user_id: number; username: string; avatar_key: string } | null;
+  ownership_status: "CURRENT" | "FORMER" | "NEVER";
+  score_breakdown: Array<{
+    ceremony_id: number;
+    ceremony_name: string | null;
+    kind: CircuitScoreKind | string;
+    candidate_points: number;
+    credited_points: number;
+    members: Array<{
+      user_id: number;
+      username: string;
+      avatar_key: string;
+      points: number;
+    }>;
+  }>;
+};
+
+/** `GET /circuit-leagues/:id/candidates`. */
+export type CircuitCandidates = { candidates: CircuitCandidate[] };
+
 /** A `score:update` message on the league's room: its standings changed. */
 export type CircuitScoreUpdateMessage = {
   circuit_league_id: number;

@@ -655,6 +655,32 @@ export const SCREENS: ScreenDef[] = [
     fullPage: true
   },
   {
+    id: "circuit-candidates",
+    persona: "casey",
+    path: (s) =>
+      `/leagues/${s.leagues.second}/weekend-cinephiles/seasons/full/${s.circuitLeagues.inSeason}/candidates`,
+    ready: { selector: 'table[aria-label="Candidates"] tbody tr' },
+    fullPage: true
+  },
+  {
+    id: "circuit-candidates-score-details",
+    persona: "casey",
+    path: (s) =>
+      `/leagues/${s.leagues.second}/weekend-cinephiles/seasons/full/${s.circuitLeagues.inSeason}/candidates`,
+    ready: { selector: 'table[aria-label="Candidates"] tbody tr' },
+    prepare: async (page) => {
+      await page
+        .locator('button[aria-label^="Show scoring details for"]')
+        .first()
+        .click();
+      await expect(
+        page.getByRole("dialog", { name: /Scoring details for/ })
+      ).toBeVisible();
+      await waitForAnimationsIdle(page);
+    },
+    fullPage: true
+  },
+  {
     // No window open: the note, rolling priority and one processed window's results.
     id: "circuit-waivers",
     persona: "casey",
