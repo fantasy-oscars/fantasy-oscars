@@ -65,6 +65,7 @@ export function useContenderPickerOrchestration(args: {
   const [creditsFor, setCreditsFor] = useState<number | null>(null);
   const [creditsState, setCreditsState] = useState<LoadState>("idle");
   const [creditsError, setCreditsError] = useState<string | null>(null);
+  const [creditsWarning, setCreditsWarning] = useState<string | null>(null);
   const [people, setPeople] = useState<ContenderPerson[]>([]);
   const [peopleFilter, setPeopleFilter] = useState("");
   const creditsSeq = useRef(0);
@@ -153,6 +154,7 @@ export function useContenderPickerOrchestration(args: {
     setCreditsFor(tmdbId);
     setCreditsState("loading");
     setCreditsError(null);
+    setCreditsWarning(null);
     setPeople([]);
     const res = await fetchJson<ContenderCredits>(`/contenders/films/${tmdbId}/credits`, {
       method: "GET"
@@ -162,6 +164,9 @@ export function useContenderPickerOrchestration(args: {
       setCreditsError(contenderErrorMessage(res));
       setCreditsState("error");
       return;
+    }
+    if (res.data?.stale && res.data.refresh_error) {
+      setCreditsWarning(`Using saved credits; refresh failed: ${res.data.refresh_error}`);
     }
     setPeople(contenderPeople(res.data ?? { cast: [], crew: [] }));
     setCreditsState("ready");
@@ -295,6 +300,7 @@ export function useContenderPickerOrchestration(args: {
     credits: {
       state: creditsState,
       error: creditsError,
+      warning: creditsWarning,
       people: visiblePeople,
       total: people.length,
       filter: peopleFilter

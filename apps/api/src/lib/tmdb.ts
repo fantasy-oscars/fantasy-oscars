@@ -1,5 +1,6 @@
 import { AppError } from "../errors.js";
 import { log } from "../logger.js";
+import { SlidingWindowRateLimiter, registerLimiter } from "../utils/rateLimiter.js";
 
 export type TmdbImageConfig = {
   secureBaseUrl: string;
@@ -7,7 +8,7 @@ export type TmdbImageConfig = {
   profileSizes: string[];
 };
 
-type TmdbMovieDetails = {
+export type TmdbMovieDetails = {
   id: number;
   title: string;
   release_date?: string | null;
@@ -54,7 +55,19 @@ type TmdbPersonSearchResult = {
   profile_path?: string | null;
 };
 
+export type TmdbMovieChanges = {
+  changes?: Array<{
+    key: string;
+    items?: Array<{ time?: string }>;
+  }>;
+};
+
 const TMDB_BASE_URL = "https://api.themoviedb.org/3";
+const tmdbUpstreamLimit = new SlidingWindowRateLimiter({
+  windowMs: 60_000,
+  max: 120
+});
+registerLimiter(tmdbUpstreamLimit);
 
 // Abort any TMDB call that has not answered within this long.
 export const TMDB_TIMEOUT_MS = 5000;
@@ -101,6 +114,9 @@ async function tmdbGetJson<T>(
   searchParams: Record<string, string | number | undefined> = {}
 ): Promise<T> {
   const token = requireTmdbReadToken();
+  if (!tmdbUpstreamLimit.allow("all-tmdb-requests")) {
+    throw new AppError("RATE_LIMITED", 429, "Too many requests");
+  }
   const url = new URL(`${TMDB_BASE_URL}${path}`);
   for (const [k, v] of Object.entries(searchParams)) {
     if (v === undefined) continue;
@@ -149,29 +165,39 @@ async function tmdbGetJson<T>(
 }
 
 let imageConfigCache: { value: TmdbImageConfig; expiresAtMs: number } | null = null;
+let imageConfigRequest: Promise<TmdbImageConfig> | null = null;
 
 export async function getTmdbImageConfig(): Promise<TmdbImageConfig> {
   const now = Date.now();
   if (imageConfigCache && imageConfigCache.expiresAtMs > now)
     return imageConfigCache.value;
 
-  const raw = await tmdbGetJson<{
-    images: {
-      secure_base_url: string;
-      poster_sizes: string[];
-      profile_sizes: string[];
-    };
-  }>("/configuration");
+  if (!imageConfigRequest) {
+    imageConfigRequest = (async () => {
+      const raw = await tmdbGetJson<{
+        images: {
+          secure_base_url: string;
+          poster_sizes: string[];
+          profile_sizes: string[];
+        };
+      }>("/configuration");
 
-  const value: TmdbImageConfig = {
-    secureBaseUrl: raw.images.secure_base_url,
-    posterSizes: raw.images.poster_sizes,
-    profileSizes: raw.images.profile_sizes
-  };
+      const value: TmdbImageConfig = {
+        secureBaseUrl: raw.images.secure_base_url,
+        posterSizes: raw.images.poster_sizes,
+        profileSizes: raw.images.profile_sizes
+      };
 
-  // Images config is effectively static; cache for a day.
-  imageConfigCache = { value, expiresAtMs: now + 24 * 60 * 60 * 1000 };
-  return value;
+      // Images config is effectively static; cache for a day.
+      imageConfigCache = { value, expiresAtMs: Date.now() + 24 * 60 * 60 * 1000 };
+      return value;
+    })();
+  }
+  try {
+    return await imageConfigRequest;
+  } finally {
+    imageConfigRequest = null;
+  }
 }
 
 function pickSize(available: string[], preferred: string, fallback: string): string {
@@ -210,6 +236,17 @@ export async function fetchTmdbMovieDetailsWithCredits(
     append_to_response: "credits",
     language: "en-US",
     include_image_language: "en,null"
+  });
+}
+
+export async function fetchTmdbMovieChanges(
+  tmdbMovieId: number,
+  startDate: string,
+  endDate: string
+): Promise<TmdbMovieChanges> {
+  return tmdbGetJson<TmdbMovieChanges>(`/movie/${tmdbMovieId}/changes`, {
+    start_date: startDate,
+    end_date: endDate
   });
 }
 

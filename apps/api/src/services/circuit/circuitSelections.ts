@@ -8,7 +8,8 @@ import {
   type CircuitSelectionRow
 } from "../../data/repositories/circuitSelectionRepository.js";
 import { AppError, validationError } from "../../errors.js";
-import { syncTmdbMovieById } from "../tmdbSync.js";
+import { getTmdbFilmCredits } from "../tmdbFilmCache.js";
+import { ensureTmdbMovieCreditsFromCache } from "../tmdbSync.js";
 
 /*
  * Selection upsert (ADR 0005, section 5). A selection is created the first
@@ -81,7 +82,8 @@ export async function upsertCircuitSelection(
   const existing = await findCircuitSelection(pool, identity);
   if (existing) return { selection: toPublicCircuitSelection(existing), created: false };
 
-  const { filmId } = await syncTmdbMovieById(pool, identity.film_tmdb_id);
+  await getTmdbFilmCredits(pool, identity.film_tmdb_id);
+  const filmId = await ensureTmdbMovieCreditsFromCache(pool, identity.film_tmdb_id);
 
   let personId: number | null = null;
   if (identity.person_tmdb_id !== null) {

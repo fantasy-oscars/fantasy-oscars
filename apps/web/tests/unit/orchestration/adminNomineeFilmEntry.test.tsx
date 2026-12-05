@@ -14,6 +14,7 @@ import { useNomineeFilmEntry } from "@/orchestration/admin/ceremonyNominees/useN
 import type { CandidateFilm } from "@/orchestration/admin/ceremonyNominees/types";
 import { FilmCombobox } from "@/features/admin/ui/ceremonies/nominees/FilmCombobox";
 import { PeopleCombobox } from "@/features/admin/ui/ceremonies/nominees/PeopleCombobox";
+import { usePeopleSearch } from "@/orchestration/admin/ceremonyNominees/usePeopleSearch";
 
 const fetchMock = vi.fn();
 
@@ -81,8 +82,67 @@ function NomineeWorkflowHarness() {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   fetchMock.mockReset();
   vi.unstubAllGlobals();
+});
+
+describe("usePeopleSearch", () => {
+  it("cancels a pending search when its query is cleared", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => usePeopleSearch());
+
+    act(() => result.current.setPeopleQuery("Nikki"));
+    act(() => result.current.setPeopleQuery(""));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(result.current.peopleState).toBeNull();
+  });
+
+  it("ignores an in-flight response after its query is cleared", async () => {
+    vi.useFakeTimers();
+    let resolveResponse:
+      | ((response: {
+          ok: boolean;
+          status: number;
+          json: () => Promise<unknown>;
+        }) => void)
+      | undefined;
+    fetchMock.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveResponse = resolve;
+        })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const { result } = renderHook(() => usePeopleSearch());
+
+    act(() => result.current.setPeopleQuery("Nikki"));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    act(() => result.current.setPeopleQuery(""));
+    await act(async () => {
+      resolveResponse?.({
+        ok: false,
+        status: 429,
+        json: () =>
+          Promise.resolve({
+            error: { code: "RATE_LIMITED", message: "Too many requests" }
+          })
+      });
+      await Promise.resolve();
+    });
+
+    expect(result.current.peopleState).toBeNull();
+    expect(result.current.peopleLoading).toBe(false);
+  });
 });
 
 describe("useNomineeFilmEntry", () => {
@@ -128,23 +188,24 @@ describe("useNomineeFilmEntry", () => {
             })
         });
       }
-      if (input.endsWith("/contenders/films/238/credits")) {
+      if (input.endsWith("/admin/films/8/credits")) {
         return Promise.resolve({
           ok: true,
           status: 200,
           json: () =>
             Promise.resolve({
-              film: { tmdb_id: 238, title: "The Godfather" },
-              cast: [
-                {
-                  tmdb_id: 1158,
-                  name: "Al Pacino",
-                  character: "Michael Corleone",
-                  order: 1,
-                  profile_url: null
-                }
-              ],
-              crew: []
+              credits: {
+                cast: [
+                  {
+                    tmdb_id: 1158,
+                    name: "Al Pacino",
+                    character: "Michael Corleone",
+                    order: 1,
+                    profile_path: null
+                  }
+                ],
+                crew: []
+              }
             })
         });
       }
@@ -328,32 +389,35 @@ describe("useNomineeFilmEntry", () => {
   });
 
   it("loads contributor options from the API for a selected TMDB-linked film", async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () =>
-        Promise.resolve({
-          film: { tmdb_id: 238, title: "The Godfather" },
-          cast: [
-            {
-              tmdb_id: 1158,
-              name: "Al Pacino",
-              character: "Michael Corleone",
-              order: 1,
-              profile_url: null
+    fetchMock.mockImplementation(() =>
+      Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () =>
+          Promise.resolve({
+            credits: {
+              cast: [
+                {
+                  tmdb_id: 1158,
+                  name: "Al Pacino",
+                  character: "Michael Corleone",
+                  order: 1,
+                  profile_url: null
+                }
+              ],
+              crew: [
+                {
+                  tmdb_id: 1776,
+                  name: "Francis Ford Coppola",
+                  department: "Directing",
+                  job: "Director",
+                  profile_url: null
+                }
+              ]
             }
-          ],
-          crew: [
-            {
-              tmdb_id: 1776,
-              name: "Francis Ford Coppola",
-              department: "Directing",
-              job: "Director",
-              profile_url: null
-            }
-          ]
-        })
-    });
+          })
+      })
+    );
     vi.stubGlobal("fetch", fetchMock);
 
     const film: CandidateFilm = {
@@ -378,11 +442,11 @@ describe("useNomineeFilmEntry", () => {
 
     await waitFor(() => expect(result.current.creditOptions).toHaveLength(2));
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/contenders/films/238/credits"),
+      expect.stringContaining("/admin/films/8/credits"),
       expect.objectContaining({ method: "GET" })
     );
     expect(fetchMock).not.toHaveBeenCalledWith(
-      expect.stringContaining("/admin/films/8/credits"),
+      expect.stringContaining("/contenders/films/238/credits"),
       expect.anything()
     );
     expect(result.current.creditOptions).toEqual(
@@ -397,6 +461,63 @@ describe("useNomineeFilmEntry", () => {
           name: "Francis Ford Coppola"
         })
       ])
+    );
+  });
+
+  it("uses the shared server-side credit flow when saved film credits are missing", async () => {
+    fetchMock.mockImplementation(() => {
+      const credits = {
+        credits: {
+          cast: [
+            {
+              tmdb_id: 1158,
+              name: "Al Pacino",
+              character: "Michael Corleone",
+              order: 1,
+              profile_url: null
+            }
+          ],
+          crew: []
+        },
+        stale: false,
+        refresh_error: null
+      };
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve(credits)
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const film: CandidateFilm = {
+      id: 8,
+      title: "The Godfather",
+      release_year: 1972,
+      tmdb_id: 238
+    };
+    const { result } = renderHook(() => {
+      const [, setFilms] = useState([film]);
+      return useNomineeFilmEntry({
+        films: [film],
+        setFilms,
+        setManualLoading: vi.fn(),
+        setManualState: vi.fn()
+      });
+    });
+
+    await act(async () => {
+      await result.current.selectFilmFromPicker(film);
+    });
+
+    await waitFor(() => expect(result.current.creditOptions).toHaveLength(1));
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining("/admin/films/8/credits"),
+      expect.objectContaining({ method: "GET" })
+    );
+    expect(fetchMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/contenders/films/238/credits"),
+      expect.anything()
     );
   });
 });
