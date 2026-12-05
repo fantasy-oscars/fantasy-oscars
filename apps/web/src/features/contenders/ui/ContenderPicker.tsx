@@ -52,6 +52,7 @@ export type ContenderPickerProps = {
   credits: {
     state: LoadState;
     error: string | null;
+    warning?: string | null;
     people: ContenderPerson[];
     total: number;
     filter: string;
@@ -234,6 +235,11 @@ function PersonStep(props: ContenderPickerProps) {
   }
   return (
     <Stack gap="xs">
+      {credits.warning ? (
+        <Text c="orange" role="status">
+          {credits.warning}
+        </Text>
+      ) : null}
       <TextInput
         label="Find a person in the credits"
         placeholder="Name or role"

@@ -21,6 +21,22 @@ describe("TtlCache", () => {
     expect(cache.get("c", 3)).toBe(4);
   });
 
+  it("coalesces concurrent misses and reuses the loaded value", async () => {
+    const cache = new TtlCache<string>({ ttlMs: 1000, maxEntries: 10 });
+    let loads = 0;
+    const load = async () => {
+      loads += 1;
+      await Promise.resolve();
+      return "value";
+    };
+
+    await expect(
+      Promise.all([cache.getOrLoad("key", load), cache.getOrLoad("key", load)])
+    ).resolves.toEqual(["value", "value"]);
+    await expect(cache.getOrLoad("key", load)).resolves.toBe("value");
+    expect(loads).toBe(1);
+  });
+
   it("clears every registered cache", () => {
     const cache = registerCache(new TtlCache<number>({ ttlMs: 1000, maxEntries: 2 }));
     cache.set("a", 1);

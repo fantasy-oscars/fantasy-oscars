@@ -10,7 +10,15 @@ import {
 } from "../../lib/tmdb.js";
 import { adminSearchQuery } from "@fantasy-oscars/shared/schemas";
 import { parseQuery } from "../../utils/validate.js";
-import { adminTmdbSearchRateLimits } from "./tmdbSearchRateLimit.js";
+import { TtlCache, registerCache } from "../../utils/ttlCache.js";
+import { assertAdminTmdbSearchAllowed } from "./tmdbSearchRateLimit.js";
+
+const tmdbMovieSearchCache = registerCache(
+  new TtlCache<Awaited<ReturnType<typeof searchTmdbMovies>>>({
+    ttlMs: 60 * 60 * 1000,
+    maxEntries: 2000
+  })
+);
 
 function directorFromStoredCredits(credits: unknown): string | null {
   if (
@@ -41,13 +49,18 @@ export function registerAdminFilmsTmdbSearchRoute(args: {
 
   router.get(
     "/films/tmdb-search",
-    ...adminTmdbSearchRateLimits,
     async (req: AuthedRequest, res: express.Response, next: express.NextFunction) => {
       try {
         const { q } = parseQuery(adminSearchQuery, req.query);
         if (!q || q.length < 2) return res.status(200).json({ results: [] });
 
-        const tmdbResults = (await searchTmdbMovies(q)).slice(0, 12);
+        const searchKey = q.trim().toLowerCase().replace(/\s+/g, " ");
+        const tmdbResults = (
+          await tmdbMovieSearchCache.getOrLoad(searchKey, () => {
+            assertAdminTmdbSearchAllowed(req);
+            return searchTmdbMovies(q);
+          })
+        ).slice(0, 12);
         const tmdbIds = tmdbResults
           .map((r) => Number(r.id))
           .filter((id) => Number.isInteger(id) && id > 0);

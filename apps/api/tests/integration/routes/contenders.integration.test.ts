@@ -110,6 +110,7 @@ describe("contender search", () => {
     handler = (url) => {
       if (url.pathname === "/3/search/movie")
         return Response.json({ results: searchResults });
+      if (url.pathname === "/3/movie/238/changes") return Response.json({ changes: [] });
       if (url.pathname === "/3/movie/238") return Response.json(movieWithCredits);
       return new Response(UPSTREAM_TEXT, { status: 404 });
     };
@@ -266,7 +267,7 @@ describe("contender search", () => {
           title: "The Godfather",
           release_date: "1972-03-14",
           release_year: 1972,
-          poster_url: "https://image.tmdb.org/t/p/w185/godfather.jpg"
+          poster_url: "https://image.tmdb.org/t/p/w500/godfather.jpg"
         },
         cast: [
           {
@@ -285,9 +286,98 @@ describe("contender search", () => {
             job: "Director",
             profile_url: null
           }
-        ]
+        ],
+        stale: false,
+        refresh_error: null
       });
       expect((await credits(token, 238)).status).toBe(200);
+      expect(upstreamCalls("/movie/238")).toBe(1);
+    });
+
+    it("shares the database snapshot and freshness check across users", async () => {
+      const firstUser = await memberToken();
+      const secondUser = await memberToken();
+      const first = await credits(firstUser, 238);
+      expect(first.status).toBe(200);
+
+      const second = await credits(secondUser, 238);
+      expect(second.status).toBe(200);
+      expect(second.body.cast).toEqual(first.body.cast);
+      expect(upstreamCalls("/movie/238")).toBe(1);
+      expect(upstreamCalls("/movie/238/changes")).toBe(0);
+    });
+
+    it("coalesces simultaneous cold requests for the same film", async () => {
+      const firstUser = await memberToken();
+      const secondUser = await memberToken();
+      const responses = await Promise.all([
+        credits(firstUser, 238),
+        credits(secondUser, 238)
+      ]);
+
+      expect(responses.map((response) => response.status)).toEqual([200, 200]);
+      expect(upstreamCalls("/movie/238")).toBe(1);
+    });
+
+    it("checks TMDB changes after the shared ten-minute freshness window", async () => {
+      const token = await memberToken();
+      expect((await credits(token, 238)).status).toBe(200);
+      await db.pool.query(
+        `UPDATE film
+         SET tmdb_last_checked_at = now() - interval '11 minutes'
+         WHERE tmdb_id = 238`
+      );
+
+      const refreshedCheck = await credits(token, 238);
+      expect(refreshedCheck.status).toBe(200);
+      expect(refreshedCheck.body.stale).toBe(false);
+      expect(upstreamCalls("/movie/238/changes")).toBe(1);
+      expect(upstreamCalls("/movie/238")).toBe(1);
+    });
+
+    it("refreshes the film snapshot when TMDB reports a newer change", async () => {
+      const token = await memberToken();
+      expect((await credits(token, 238)).status).toBe(200);
+      await db.pool.query(
+        `UPDATE film
+         SET tmdb_last_checked_at = now() - interval '11 minutes'
+         WHERE tmdb_id = 238`
+      );
+      const changeTime = new Date().toISOString();
+      handler = (url) =>
+        url.pathname === "/3/movie/238/changes"
+          ? Response.json({
+              changes: [{ key: "credits", items: [{ time: changeTime }] }]
+            })
+          : url.pathname === "/3/movie/238"
+            ? Response.json(movieWithCredits)
+            : new Response(UPSTREAM_TEXT, { status: 404 });
+
+      const refreshed = await credits(token, 238);
+      expect(refreshed.status).toBe(200);
+      expect(refreshed.body.stale).toBe(false);
+      expect(upstreamCalls("/movie/238/changes")).toBe(1);
+      expect(upstreamCalls("/movie/238")).toBe(2);
+    });
+
+    it("serves cached credits with an explicit stale warning when TMDB is unavailable", async () => {
+      const token = await memberToken();
+      expect((await credits(token, 238)).status).toBe(200);
+      await db.pool.query(
+        `UPDATE film
+         SET tmdb_last_checked_at = now() - interval '11 minutes'
+         WHERE tmdb_id = 238`
+      );
+      handler = (url) =>
+        url.pathname === "/3/movie/238/changes"
+          ? new Response(UPSTREAM_TEXT, { status: 500 })
+          : Response.json(movieWithCredits);
+
+      const cached = await credits(token, 238);
+      expect(cached.status).toBe(200);
+      expect(cached.body.stale).toBe(true);
+      expect(cached.body.refresh_error).toBe("Film data could not be loaded");
+      expect(JSON.stringify(cached.body)).not.toContain(UPSTREAM_TEXT);
       expect(upstreamCalls("/movie/238")).toBe(1);
     });
 
@@ -299,12 +389,12 @@ describe("contender search", () => {
       expect(JSON.stringify(res.body)).not.toContain(UPSTREAM_TEXT);
     });
 
-    it("returns 429 once a user passes the per-user limit", async () => {
+    it("does not throttle credits reads that are served from the database", async () => {
       const token = await memberToken();
-      for (let i = 0; i < CONTENDER_RATE_LIMITS.perUser; i += 1) {
+      for (let i = 0; i < CONTENDER_RATE_LIMITS.perUser + 1; i += 1) {
         expect((await credits(token, 238)).status).toBe(200);
       }
-      expect((await credits(token, 238)).status).toBe(429);
+      expect(upstreamCalls("/movie/238")).toBe(1);
     });
 
     it("maps a TMDB error to 502 without upstream text", async () => {
