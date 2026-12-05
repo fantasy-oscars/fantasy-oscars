@@ -108,6 +108,14 @@ describe("CircuitCandidatesScreen", () => {
     );
   });
 
+  it("offers one combined Not held ownership filter", () => {
+    renderCandidates();
+    fireEvent.click(screen.getByRole("textbox", { name: "Ownership" }));
+    expect(screen.getByRole("option", { name: "Not held" })).toBeTruthy();
+    expect(screen.queryByRole("option", { name: "Formerly held" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Never held" })).toBeNull();
+  });
+
   it("sorts through accessible headers and opens keyboard-operable score details", async () => {
     const { onFiltersChange } = renderCandidates();
     fireEvent.click(screen.getByRole("button", { name: /Sort by Film/ }));
