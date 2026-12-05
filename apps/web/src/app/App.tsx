@@ -99,6 +99,10 @@ const CircuitTransactionsPage = lazyPage(
   () => import("./pages/CircuitTransactionsPage"),
   "CircuitTransactionsPage"
 );
+const CircuitCandidatesPage = lazyPage(
+  () => import("./pages/CircuitCandidatesPage"),
+  "CircuitCandidatesPage"
+);
 const CircuitRulesPage = lazyPage(
   () => import("./pages/CircuitRulesPage"),
   "CircuitRulesPage"
@@ -338,6 +342,16 @@ function RoutesConfig() {
             <RequireAuth>
               <LazyRoute>
                 <CircuitTransactionsPage />
+              </LazyRoute>
+            </RequireAuth>
+          }
+        />
+        <Route
+          path="/leagues/:leagueId/:leagueSlug/seasons/full/:fullSeasonId/candidates"
+          element={
+            <RequireAuth>
+              <LazyRoute>
+                <CircuitCandidatesPage />
               </LazyRoute>
             </RequireAuth>
           }

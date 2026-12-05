@@ -11,7 +11,14 @@ import { circuitWaiversVisible } from "./circuitWaivers";
  */
 
 export type CircuitSeasonTileKey =
-  "draft" | "roster" | "transactions" | "waivers" | "standings" | "timeline" | "rules";
+  | "draft"
+  | "roster"
+  | "transactions"
+  | "candidates"
+  | "waivers"
+  | "standings"
+  | "timeline"
+  | "rules";
 
 export type CircuitSeasonTile = {
   key: CircuitSeasonTileKey;
@@ -91,6 +98,12 @@ export function circuitSeasonTiles(input: {
         key: "transactions",
         title: "Transactions",
         description: "Every add and drop, newest first.",
+        note: null
+      },
+      {
+        key: "candidates",
+        title: "Candidates",
+        description: "Every held and official candidate, with points.",
         note: null
       }
     );

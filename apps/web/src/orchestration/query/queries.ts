@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { fetchJson } from "../../lib/api";
 import type {
   CeremonySummary,
+  CircuitCandidates,
   CircuitCeremonyBreakdown,
   CircuitDraftSnapshot,
   CircuitLeagueDetail,
@@ -279,6 +280,23 @@ export function circuitScoringContendersQuery(circuitLeagueId: number) {
         "Unable to load the results"
       );
       return data?.contenders ?? [];
+    }
+  });
+}
+
+export function circuitCandidatesQuery(circuitLeagueId: number) {
+  return queryOptions({
+    queryKey: queryKeys.circuitLeagues.candidates(circuitLeagueId),
+    queryFn: async () => {
+      const data = unwrap(
+        await fetchJson<CircuitCandidates>(
+          `/circuit-leagues/${circuitLeagueId}/candidates`,
+          { method: "GET" }
+        ),
+        "Unable to load candidates"
+      );
+      if (!data) throw new ApiQueryError("Unable to load candidates");
+      return data.candidates;
     }
   });
 }

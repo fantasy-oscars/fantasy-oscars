@@ -334,11 +334,11 @@ describe("full season page tiles", () => {
     ]);
   });
 
-  it("offers seven tiles in season, each named by its title and described by its line", () => {
+  it("offers eight tiles in season, each named by its title and described by its line", () => {
     const nav = renderTiles("IN_SEASON");
     const links = within(nav).getAllByRole("link");
-    expect(links).toHaveLength(7);
-    expect(within(nav).getAllByRole("listitem")).toHaveLength(7);
+    expect(links).toHaveLength(8);
+    expect(within(nav).getAllByRole("listitem")).toHaveLength(8);
     const waivers = within(nav).getByRole("link", { name: "Waivers" });
     expect(waivers.getAttribute("href")).toBe(
       "/leagues/3/film-club/seasons/full/4/waivers"
@@ -349,6 +349,9 @@ describe("full season page tiles", () => {
       "Claims, priority and results."
     );
     expect(within(nav).getByRole("link", { name: "Standings" })).toBeTruthy();
+    expect(
+      within(nav).getByRole("link", { name: "Candidates" }).getAttribute("href")
+    ).toBe("/leagues/3/film-club/seasons/full/4/candidates");
     expect(within(nav).getByRole("link", { name: "Timeline" }).getAttribute("href")).toBe(
       "/leagues/3/film-club/seasons/full/4/timeline"
     );

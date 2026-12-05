@@ -323,6 +323,19 @@ Once the draft has finished, the season page links to `…/seasons/full/:fullSea
 - **Ceremony points**: each member in order of their points at that ceremony, with the picks that scored and whether for a nomination or a win.
 - **Live updates**: members connect to `/circuits`; a `score:update`, or a reconnect, refetches the standings and every ceremony breakdown.
 
+### Candidates table (web)
+
+The season page exposes `…/seasons/full/:fullSeasonId/candidates` while rosters
+are visible. `GET /circuit-leagues/:id/candidates` combines this league's current
+and former ownership with active mapped nominations from its enabled public
+ceremonies; it does not inspect or reveal other leagues' rosters. Official-only
+rows are computed for the read and never inserted into `circuit_selection`.
+Candidate totals apply the league's scoring settings to resolved nomination and
+win occasions, independently of ownership; each detail row separately lists
+the members who received ledger points, or states that nobody held the
+candidate. The read-only table's filters and sort are URL-backed, and members'
+score updates invalidate it through the standings query-key prefix.
+
 ### Timeline screen (web)
 
 Every season page has a Timeline tile to `…/seasons/full/:fullSeasonId/timeline`, beside Rules. It shows the season's enabled events' ceremonies and the add/drop windows they open, read from `GET /circuit-leagues/:id`. Code is `decisions/circuitLeagueSchedule.ts` (`circuitLeagueTimelineInput`), `orchestration/circuitTimeline.ts` and `CircuitTimelineScreen`. The old `?tab=timeline` on the season page is gone.

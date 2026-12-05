@@ -65,6 +65,7 @@ import {
   getCircuitScoringContenders,
   getCircuitStandings
 } from "../services/circuit/circuitStandings.js";
+import { getCircuitCandidates } from "../services/circuit/circuitCandidates.js";
 import {
   createCircuitWaiverClaim,
   getCircuitWaiverClaims,
@@ -420,6 +421,15 @@ export function createCircuitLeaguesRouter(pool: Pool, authSecret: string): Rout
       return res
         .status(200)
         .json(await getCircuitScoringContenders(pool, id, viewerOf(req)));
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.get("/:id/candidates", async (req: AuthedRequest, res, next) => {
+    try {
+      const { id } = parseParams(idParam, req.params);
+      return res.status(200).json(await getCircuitCandidates(pool, id, viewerOf(req)));
     } catch (err) {
       next(err);
     }

@@ -14,6 +14,7 @@ import { statusTone } from "@/decisions/statusTone";
 import type { ApiResult } from "@/lib/types";
 import {
   circuitDraftPath,
+  circuitCandidatesPath,
   circuitRosterPath,
   circuitRulesPath,
   circuitStandingsPath,
@@ -128,6 +129,7 @@ export function CircuitLeagueScreen(props: {
     draft: circuitDraftPath(link),
     roster: circuitRosterPath(link),
     transactions: circuitTransactionsPath(link),
+    candidates: circuitCandidatesPath(link),
     waivers: circuitWaiversPath(link),
     standings: circuitStandingsPath(link),
     timeline: circuitTimelinePath(link),
