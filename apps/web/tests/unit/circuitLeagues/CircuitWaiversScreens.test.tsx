@@ -480,6 +480,15 @@ describe("CircuitWaiversScreen", () => {
     expect(
       within(dialog).getByRole("textbox", { name: "Drop if this claim wins" })
     ).toHaveAttribute("placeholder", "Select a pick to drop");
+    fireEvent.click(
+      within(dialog).getByRole("textbox", { name: "Drop if this claim wins" })
+    );
+    expect(
+      screen.getByRole("option", { name: "Best Picture: Night Train (2026)" })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("option", { name: "Best Actress: Ada Lane, Paper Moon (2026)" })
+    ).toBeInTheDocument();
     const pass = within(dialog).getByRole("textbox", { name: "Priority pass" });
     expect(pass).toBeDisabled();
     expect(pass).toHaveAttribute("placeholder", "You have no priority passes");
