@@ -63,6 +63,9 @@ export function CircuitClaimModal(props: {
   const label = draft ? circuitSelectionLabel(draft.selection) : "";
   const isNew = draft?.claimId === null;
   const [tried, setTried] = useState(false);
+  const categoryNames = new Map(
+    props.categories.map((category) => [category.id, category.name])
+  );
   const close = () => {
     setTried(false);
     props.onClose();
@@ -114,7 +117,7 @@ export function CircuitClaimModal(props: {
                 { value: NO_DROP, label: "Don't drop anyone" },
                 ...props.dropOptions.map((e) => ({
                   value: String(e.selection.id),
-                  label: circuitSelectionLabel(e.selection)
+                  label: `${categoryNames.get(e.selection.circuit_category_id) ?? "Contender"}: ${circuitSelectionLabel(e.selection)}`
                 }))
               ]}
               value={dropValue}
