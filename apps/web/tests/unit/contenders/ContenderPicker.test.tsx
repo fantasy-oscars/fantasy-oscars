@@ -210,6 +210,31 @@ describe("ContenderPicker", () => {
     ]);
   });
 
+  it("shows a warning while keeping cached credits usable", async () => {
+    route = (path, init) => {
+      if (path.endsWith("/contenders/films/238/credits")) {
+        return {
+          body: {
+            ...credits,
+            stale: true,
+            refresh_error: "Film data could not be loaded"
+          }
+        };
+      }
+      return defaultRoute(path, init);
+    };
+    const user = userEvent.setup();
+    renderPicker();
+    await chooseCategory(user, "Best Actor");
+    await user.type(await screen.findByRole("textbox", { name: "Search films" }), "god");
+    await user.click(await screen.findByRole("button", { name: "The Godfather (1972)" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Using saved credits; refresh failed: Film data could not be loaded"
+    );
+    expect(screen.getByRole("button", { name: /Al Pacino/ })).toBeVisible();
+  });
+
   it("shows a refusal for a person outside the credits", async () => {
     route = (path, init) =>
       path.endsWith("/contenders/selections")

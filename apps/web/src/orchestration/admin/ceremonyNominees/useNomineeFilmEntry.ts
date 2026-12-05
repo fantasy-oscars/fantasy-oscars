@@ -10,6 +10,7 @@ import {
   type FilmCredits
 } from "../../../decisions/admin/nomineeCredits";
 import { buildSelectedCredits } from "../../../decisions/admin/nomineeLists";
+import { getSavedFilmCredits } from "./actions";
 import type { CandidateFilm } from "./types";
 
 /** Film + contributor selection state for the manual "add nominee" form. */
@@ -26,7 +27,9 @@ export function useNomineeFilmEntry(args: {
   const [filmTitleFallback, setFilmTitleFallback] = useState("");
 
   const [creditsLoading, setCreditsLoading] = useState(false);
-  const [creditsState, setCreditsState] = useState<ApiResult | null>(null);
+  const [creditsState, setCreditsState] = useState<
+    (ApiResult & { warning?: boolean }) | null
+  >(null);
   const [credits, setCredits] = useState<FilmCredits | null>(null);
   const [selectedContributors, setSelectedContributors] = useState<
     Array<{ key: string; name: string; tmdb_id: number | null }>
@@ -61,36 +64,45 @@ export function useNomineeFilmEntry(args: {
     setCreditQuery("");
   }, []);
 
-  const loadFilmCredits = useCallback(async (tmdbId: number) => {
+  const loadFilmCredits = useCallback(async (film: CandidateFilm) => {
     const requestSequence = ++creditsRequestSequence.current;
     setCreditsLoading(true);
-    const res = await fetchJson<{
-      cast: FilmCredits["cast"];
-      crew: FilmCredits["crew"];
-    }>(`/contenders/films/${tmdbId}/credits`, { method: "GET" });
+    setCreditsState(null);
+
+    const savedRes = await getSavedFilmCredits(film.id);
     if (requestSequence !== creditsRequestSequence.current) return false;
-    setCreditsLoading(false);
-    if (!res.ok) {
+    if (!savedRes.ok) {
+      setCreditsLoading(false);
       setCredits(null);
       setCreditsState({
         ok: false,
-        message: res.error ?? "Failed to load credits from TMDB"
+        message: savedRes.error ?? "Failed to load saved film credits"
       });
       return false;
     }
-    const loadedCredits = res.data
-      ? { cast: res.data.cast ?? [], crew: res.data.crew ?? [] }
-      : null;
-    setCredits(loadedCredits);
-    const hasCredits = Boolean(
-      loadedCredits?.cast?.length || loadedCredits?.crew?.length
-    );
-    setCreditsState({
-      ok: true,
-      message: hasCredits
-        ? "Credits loaded from TMDB"
-        : "TMDB lists no credits for this film yet"
+
+    const filmCredits = savedRes.data?.credits ?? null;
+    setCreditsLoading(false);
+    setCredits({
+      cast: filmCredits?.cast ?? [],
+      crew: filmCredits?.crew ?? []
     });
+    const refreshError = savedRes.data?.stale ? savedRes.data.refresh_error : null;
+    setCreditsState(
+      refreshError
+        ? {
+            ok: true,
+            warning: true,
+            message: `Using saved credits; refresh failed: ${refreshError}`
+          }
+        : {
+            ok: true,
+            message:
+              filmCredits?.cast?.length || filmCredits?.crew?.length
+                ? "Credits loaded"
+                : "TMDB lists no credits for this film yet"
+          }
+    );
     return true;
   }, []);
 
@@ -100,7 +112,7 @@ export function useNomineeFilmEntry(args: {
       setSelectedFilmId(id);
       setFilmTitleFallback("");
       if (Number.isInteger(film.tmdb_id) && Number(film.tmdb_id) > 0) {
-        if (await loadFilmCredits(Number(film.tmdb_id))) {
+        if (await loadFilmCredits(film)) {
           setPendingContributorInput("");
           setCreditQuery("");
         }
@@ -166,7 +178,7 @@ export function useNomineeFilmEntry(args: {
       setCreditQuery("");
 
       if (Number.isInteger(film.tmdb_id) && Number(film.tmdb_id) > 0) {
-        await loadFilmCredits(Number(film.tmdb_id));
+        await loadFilmCredits(film);
       } else {
         setCreditsState({
           ok: false,
@@ -268,7 +280,12 @@ export function useNomineeFilmEntry(args: {
       setSelectedFilmId(filmId);
       setFilmInput(formatFilmTitleWithYear(created.title, candidate.release_year));
 
-      await loadFilmCredits(candidate.tmdb_id);
+      await loadFilmCredits({
+        id: filmId,
+        title: created.title,
+        tmdb_id: created.tmdb_id,
+        release_year: candidate.release_year
+      });
       setManualLoading(false);
     },
     [loadFilmCredits, setFilms, setManualLoading, setManualState]
