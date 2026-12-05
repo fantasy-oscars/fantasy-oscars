@@ -1,11 +1,12 @@
 import {
   buildTmdbImageUrlFromConfig,
-  fetchTmdbMovieDetailsWithCredits,
   getTmdbImageConfig,
   parseReleaseYear,
   searchTmdbMovies
 } from "../lib/tmdb.js";
 import { registerCache, TtlCache } from "../utils/ttlCache.js";
+import type { DbClient } from "../data/db.js";
+import { getTmdbFilmCredits } from "./tmdbFilmCache.js";
 
 // Player-facing TMDB reads for picking contenders. Each search is one upstream
 // call (no per-result enrichment) and both reads are cached in process.
@@ -35,15 +36,14 @@ export type ContenderFilmCredits = {
     job: string | null;
     profile_url: string | null;
   }>;
+  stale: boolean;
+  refresh_error: string | null;
 };
 
 const HOUR_MS = 60 * 60 * 1000;
 
 const searchCache = registerCache(
   new TtlCache<ContenderFilm[]>({ ttlMs: HOUR_MS, maxEntries: 2000 })
-);
-const creditsCache = registerCache(
-  new TtlCache<ContenderFilmCredits>({ ttlMs: 24 * HOUR_MS, maxEntries: 2000 })
 );
 
 function nullableText(value: string | null | undefined): string | null {
@@ -75,41 +75,8 @@ export async function searchContenderFilms(
 }
 
 export async function getContenderFilmCredits(
+  db: DbClient,
   tmdbId: number
 ): Promise<ContenderFilmCredits> {
-  const key = String(tmdbId);
-  const cached = creditsCache.get(key);
-  if (cached) return cached;
-
-  const movie = await fetchTmdbMovieDetailsWithCredits(tmdbId);
-  const cfg = await getTmdbImageConfig();
-  const profile = (path: string | null | undefined) =>
-    buildTmdbImageUrlFromConfig(cfg, "profile", path, "w185");
-
-  const credits: ContenderFilmCredits = {
-    film: {
-      tmdb_id: movie.id,
-      title: movie.title,
-      release_date: nullableText(movie.release_date),
-      release_year: parseReleaseYear(movie.release_date ?? null),
-      poster_url: buildTmdbImageUrlFromConfig(cfg, "poster", movie.poster_path, "w185")
-    },
-    cast: (movie.credits?.cast ?? []).map((c) => ({
-      tmdb_id: c.id,
-      name: c.name,
-      character: nullableText(c.character),
-      order: c.order ?? null,
-      profile_url: profile(c.profile_path)
-    })),
-    crew: (movie.credits?.crew ?? []).map((c) => ({
-      tmdb_id: c.id,
-      name: c.name,
-      department: nullableText(c.department),
-      job: nullableText(c.job),
-      profile_url: profile(c.profile_path)
-    }))
-  };
-
-  creditsCache.set(key, credits);
-  return credits;
+  return getTmdbFilmCredits(db, tmdbId);
 }
