@@ -50,9 +50,6 @@ export function registerAdminFilmLinkRoutes(args: { router: Router; client: DbCl
                    poster_path = NULL,
                    poster_url = NULL,
                    tmdb_last_synced_at = NULL,
-                   tmdb_last_checked_at = NULL,
-                   tmdb_last_check_error = NULL,
-                   tmdb_release_date = NULL,
                    tmdb_credits = NULL
                WHERE id = $1
                RETURNING id::int, title, release_year::int, tmdb_id::int, poster_url`,
@@ -72,40 +69,30 @@ export function registerAdminFilmLinkRoutes(args: { router: Router; client: DbCl
             posterPath,
             "w500"
           );
-          const credits = {
-            cast: Array.isArray(movie.credits?.cast)
-              ? movie.credits.cast.map((c) => ({
-                  tmdb_id: c.id,
-                  name: c.name,
-                  character: c.character ?? null,
-                  order: c.order ?? null,
-                  credit_id: c.credit_id ?? null,
-                  profile_path: c.profile_path ?? null,
-                  profile_url: buildTmdbImageUrlFromConfig(
-                    cfg,
-                    "profile",
-                    c.profile_path,
-                    "w185"
-                  )
-                }))
-              : [],
-            crew: Array.isArray(movie.credits?.crew)
-              ? movie.credits.crew.map((c) => ({
-                  tmdb_id: c.id,
-                  name: c.name,
-                  department: c.department ?? null,
-                  job: c.job ?? null,
-                  credit_id: c.credit_id ?? null,
-                  profile_path: c.profile_path ?? null,
-                  profile_url: buildTmdbImageUrlFromConfig(
-                    cfg,
-                    "profile",
-                    c.profile_path,
-                    "w185"
-                  )
-                }))
-              : []
-          };
+          const credits = movie.credits
+            ? {
+                cast: Array.isArray(movie.credits.cast)
+                  ? movie.credits.cast.map((c) => ({
+                      tmdb_id: c.id,
+                      name: c.name,
+                      character: c.character ?? null,
+                      order: c.order ?? null,
+                      credit_id: c.credit_id ?? null,
+                      profile_path: c.profile_path ?? null
+                    }))
+                  : [],
+                crew: Array.isArray(movie.credits.crew)
+                  ? movie.credits.crew.map((c) => ({
+                      tmdb_id: c.id,
+                      name: c.name,
+                      department: c.department ?? null,
+                      job: c.job ?? null,
+                      credit_id: c.credit_id ?? null,
+                      profile_path: c.profile_path ?? null
+                    }))
+                  : []
+              }
+            : null;
 
           let rows: unknown[] = [];
           try {
@@ -116,13 +103,10 @@ export function registerAdminFilmLinkRoutes(args: { router: Router; client: DbCl
                    external_ids = COALESCE(external_ids, '{}'::jsonb) || jsonb_build_object('tmdb_id', $2::int),
                    title = $3,
                    release_year = $4,
-                   tmdb_release_date = $5,
-                   poster_path = $6,
-                   poster_url = $7,
+                   poster_path = $5,
+                   poster_url = $6,
                    tmdb_last_synced_at = now(),
-                   tmdb_last_checked_at = now(),
-                   tmdb_last_check_error = NULL,
-                   tmdb_credits = $8
+                   tmdb_credits = $7
                WHERE id = $1
                RETURNING id::int, title, release_year::int, tmdb_id::int, poster_url`,
               [
@@ -130,10 +114,9 @@ export function registerAdminFilmLinkRoutes(args: { router: Router; client: DbCl
                 Number(tmdbId),
                 movie.title,
                 releaseYear,
-                movie.release_date ?? null,
                 posterPath,
                 posterUrl,
-                JSON.stringify(credits)
+                credits ? JSON.stringify(credits) : null
               ]
             ));
           } catch (err) {

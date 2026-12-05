@@ -10,7 +10,6 @@ export class TtlCache<V> {
   private readonly ttlMs: number;
   private readonly maxEntries: number;
   private readonly entries: Map<string, { value: V; expiresAtMs: number }> = new Map();
-  private readonly inFlight = new Map<string, Promise<V>>();
 
   constructor(options: TtlCacheOptions) {
     this.ttlMs = options.ttlMs;
@@ -38,34 +37,12 @@ export class TtlCache<V> {
     }
   }
 
-  getOrLoad(key: string, load: () => Promise<V>): Promise<V> {
-    const cached = this.get(key);
-    if (cached !== undefined) return Promise.resolve(cached);
-
-    const pending = this.inFlight.get(key);
-    if (pending) return pending;
-
-    let request: Promise<V>;
-    request = Promise.resolve()
-      .then(load)
-      .then((value) => {
-        if (this.inFlight.get(key) === request) this.set(key, value);
-        return value;
-      })
-      .finally(() => {
-        if (this.inFlight.get(key) === request) this.inFlight.delete(key);
-      });
-    this.inFlight.set(key, request);
-    return request;
-  }
-
   get size(): number {
     return this.entries.size;
   }
 
   clear() {
     this.entries.clear();
-    this.inFlight.clear();
   }
 }
 

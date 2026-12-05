@@ -42,8 +42,6 @@ export type ContenderCredits = {
     job: string | null;
     profile_url: string | null;
   }>;
-  stale?: boolean;
-  refresh_error?: string | null;
 };
 
 export type ContenderPickerStep = "category" | "film" | "person" | "confirm";

@@ -1,5 +1,4 @@
 import { fetchJson } from "../../../lib/api";
-import type { FilmCredits } from "../../../decisions/admin/nomineeCredits";
 import type { CandidateFilm } from "./types";
 
 type AdminFilmsListResponse = {
@@ -130,12 +129,4 @@ export async function getFilmCreditsFromTmdb(tmdbId: number) {
       profile_url: string | null;
     }>;
   }>(`/contenders/films/${tmdbId}/credits`, { method: "GET" });
-}
-
-export async function getSavedFilmCredits(filmId: number) {
-  return fetchJson<{
-    credits: FilmCredits | null;
-    stale: boolean;
-    refresh_error: string | null;
-  }>(`/admin/films/${filmId}/credits`, { method: "GET" });
 }

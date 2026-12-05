@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DbClient } from "../../../src/data/db.js";
 import { registerAdminFilmsTmdbSearchRoute } from "../../../src/routes/admin/filmsReadTmdbSearch.js";
 import { resetAllRateLimiters } from "../../../src/utils/rateLimiter.js";
-import { resetAllCaches } from "../../../src/utils/ttlCache.js";
 
 const tmdbMocks = vi.hoisted(() => ({
   buildTmdbImageUrlFromConfig: vi.fn(() => null),
@@ -36,7 +35,6 @@ function appWith(client: DbClient) {
 describe("GET /admin/films/tmdb-search", () => {
   beforeEach(() => {
     resetAllRateLimiters();
-    resetAllCaches();
     vi.clearAllMocks();
   });
 
@@ -65,36 +63,5 @@ describe("GET /admin/films/tmdb-search", () => {
     });
     expect(tmdbMocks.searchTmdbMovies).toHaveBeenCalledTimes(1);
     expect(tmdbMocks.fetchTmdbMovieDetailsWithCredits).not.toHaveBeenCalled();
-  });
-
-  it("shares cached search results between concurrent equivalent queries", async () => {
-    const query = vi.fn(async () => ({ rows: [] }));
-    const app = appWith({ query } as unknown as DbClient);
-
-    const responses = await Promise.all([
-      request(app).get("/admin/films/tmdb-search?q=local%20film"),
-      request(app).get("/admin/films/tmdb-search?q=LOCAL%20FILM")
-    ]);
-
-    expect(responses.map((response) => response.status)).toEqual([200, 200]);
-    expect(tmdbMocks.searchTmdbMovies).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not count cache hits against the upstream search limit", async () => {
-    const query = vi.fn(async () => ({ rows: [] }));
-    const app = appWith({ query } as unknown as DbClient);
-
-    const cachedResponses = await Promise.all(
-      Array.from({ length: 121 }, () =>
-        request(app).get("/admin/films/tmdb-search?q=local%20film")
-      )
-    );
-    const uncachedResponse = await request(app).get(
-      "/admin/films/tmdb-search?q=another%20film"
-    );
-
-    expect(cachedResponses.every((response) => response.status === 200)).toBe(true);
-    expect(uncachedResponse.status).toBe(200);
-    expect(tmdbMocks.searchTmdbMovies).toHaveBeenCalledTimes(2);
   });
 });
