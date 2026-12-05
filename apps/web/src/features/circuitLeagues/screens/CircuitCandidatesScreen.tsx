@@ -290,16 +290,12 @@ export function CircuitCandidatesScreen(props: {
             data={[
               { value: "all", label: "All ownership" },
               { value: "current", label: "Currently held" },
-              { value: "former", label: "Formerly held" },
-              { value: "never", label: "Never held" }
+              { value: "not_held", label: "Not held" }
             ]}
             onChange={(value) =>
               props.onFiltersChange({
                 ...props.filters,
-                ownership:
-                  value === "current" || value === "former" || value === "never"
-                    ? value
-                    : "all"
+                ownership: value === "current" || value === "not_held" ? value : "all"
               })
             }
           />

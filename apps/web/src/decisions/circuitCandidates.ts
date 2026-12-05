@@ -2,7 +2,7 @@ import type { CircuitCandidate } from "../lib/types";
 
 export type CircuitCandidateSort = "category" | "film" | "performer" | "points" | "team";
 export type CircuitCandidateDirection = "asc" | "desc";
-export type CircuitCandidateOwnership = "all" | "current" | "former" | "never";
+export type CircuitCandidateOwnership = "all" | "current" | "not_held";
 export type CircuitCandidatePoints = "all" | "positive" | "zero";
 
 export type CircuitCandidateFilters = {
@@ -32,12 +32,7 @@ const sorts = new Set<CircuitCandidateSort>([
   "points",
   "team"
 ]);
-const ownerships = new Set<CircuitCandidateOwnership>([
-  "all",
-  "current",
-  "former",
-  "never"
-]);
+const ownerships = new Set<CircuitCandidateOwnership>(["all", "current", "not_held"]);
 const pointFilters = new Set<CircuitCandidatePoints>(["all", "positive", "zero"]);
 const directions = new Set<CircuitCandidateDirection>(["asc", "desc"]);
 
@@ -48,6 +43,11 @@ function oneOf<T extends string>(raw: string | null, values: Set<T>, fallback: T
   return fallback;
 }
 
+function ownershipFilter(raw: string | null): CircuitCandidateOwnership {
+  if (raw === "former" || raw === "never") return "not_held";
+  return oneOf(raw, ownerships, DEFAULT_CIRCUIT_CANDIDATE_FILTERS.ownership);
+}
+
 export function parseCircuitCandidateFilters(
   params: URLSearchParams
 ): CircuitCandidateFilters {
@@ -56,7 +56,7 @@ export function parseCircuitCandidateFilters(
     category: params.get("category") ?? defaults.category,
     search: params.get("q") ?? defaults.search,
     team: params.get("team") ?? defaults.team,
-    ownership: oneOf(params.get("ownership"), ownerships, defaults.ownership),
+    ownership: ownershipFilter(params.get("ownership")),
     points: oneOf(params.get("points"), pointFilters, defaults.points),
     sort: oneOf(params.get("sort"), sorts, defaults.sort),
     direction: oneOf(params.get("direction"), directions, defaults.direction)
@@ -149,10 +149,10 @@ export function filterAndSortCircuitCandidates(
       ) {
         return false;
       }
-      if (
-        filters.ownership !== "all" &&
-        candidate.ownership_status.toLowerCase() !== filters.ownership
-      ) {
+      if (filters.ownership === "current" && candidate.ownership_status !== "CURRENT") {
+        return false;
+      }
+      if (filters.ownership === "not_held" && candidate.ownership_status === "CURRENT") {
         return false;
       }
       if (filters.points === "positive" && candidate.points <= 0) return false;

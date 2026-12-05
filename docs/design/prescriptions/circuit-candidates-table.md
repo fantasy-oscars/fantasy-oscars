@@ -72,7 +72,7 @@ Place a labelled filter group above the table:
 - Category: all or one Circuit category.
 - Film or performer: text search.
 - Team: all, no current owner, or one current league member.
-- Ownership: all, currently held, formerly held, or never held.
+- Ownership: all, currently held, or not held (formerly or never held).
 - Points: all, positive, or zero.
 - A clear-filters action appears only when a filter is active.
 

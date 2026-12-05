@@ -29,7 +29,7 @@ describe("Circuit candidate filters", () => {
       category: "3",
       search: "  Wildwood ",
       team: "12",
-      ownership: "former" as const,
+      ownership: "not_held" as const,
       points: "positive" as const,
       sort: "film" as const,
       direction: "asc" as const
@@ -52,6 +52,15 @@ describe("Circuit candidate filters", () => {
     );
   });
 
+  it("maps legacy former and never ownership filters to Not held", () => {
+    expect(
+      parseCircuitCandidateFilters(new URLSearchParams("ownership=former")).ownership
+    ).toBe("not_held");
+    expect(
+      parseCircuitCandidateFilters(new URLSearchParams("ownership=never")).ownership
+    ).toBe("not_held");
+  });
+
   it("filters by category, film or performer, team, ownership and points", () => {
     const rows = [
       candidate("film", {
@@ -67,6 +76,12 @@ describe("Circuit candidate filters", () => {
         film: { tmdb_id: 2, title: "Another Film", release_year: 2025, poster_url: null },
         points: 0,
         ownership_status: "FORMER"
+      }),
+      candidate("film-3", {
+        category: { id: 2, name: "Picture", kind: "FILM" },
+        film: { tmdb_id: 3, title: "Never Held", release_year: 2025, poster_url: null },
+        points: 0,
+        ownership_status: "NEVER"
       })
     ];
     expect(
@@ -83,10 +98,10 @@ describe("Circuit candidate filters", () => {
         ...DEFAULT_CIRCUIT_CANDIDATE_FILTERS,
         category: "2",
         team: "none",
-        ownership: "former",
+        ownership: "not_held",
         points: "zero"
       }).map((row) => row.key)
-    ).toEqual(["film-2"]);
+    ).toEqual(["film-2", "film-3"]);
   });
 
   it("sorts points descending by default and uses deterministic ties", () => {
