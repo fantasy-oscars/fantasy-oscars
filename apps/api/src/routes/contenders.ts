@@ -78,14 +78,17 @@ export function createContendersRouter(client: Pool, authSecret: string): Router
     }
   );
 
+  const creditsLimits = limitPair();
   router.get(
     "/films/:tmdbId/credits",
+    creditsLimits.ip,
     requireAuth(authSecret),
+    creditsLimits.user,
     requireContenderAccess,
     async (req: AuthedRequest, res, next) => {
       try {
         const { tmdbId } = parseParams(contenderFilmParam, req.params);
-        return res.status(200).json(await getContenderFilmCredits(client, tmdbId));
+        return res.status(200).json(await getContenderFilmCredits(tmdbId));
       } catch (err) {
         next(err);
       }

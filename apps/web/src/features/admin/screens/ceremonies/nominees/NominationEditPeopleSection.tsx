@@ -561,7 +561,6 @@ export function NominationEditPeopleSection(props: {
               options={contributorComboboxOptions}
               disabled={peopleLoading}
               onSubmit={async (picked) => {
-                onPeopleQueryChange("");
                 const result =
                   picked.kind === "tmdb"
                     ? await onAddContributor(nominationId, {
@@ -588,6 +587,7 @@ export function NominationEditPeopleSection(props: {
                   return;
                 }
                 setPendingContributorInput("");
+                onPeopleQueryChange("");
               }}
             />
           </Box>
@@ -597,7 +597,6 @@ export function NominationEditPeopleSection(props: {
             onClick={() => {
               if (pendingContributorInput.trim()) {
                 void (async () => {
-                  onPeopleQueryChange("");
                   const result = await onAddContributor(nominationId, {
                     name: pendingContributorInput.trim()
                   });
@@ -615,6 +614,7 @@ export function NominationEditPeopleSection(props: {
                     return;
                   }
                   setPendingContributorInput("");
+                  onPeopleQueryChange("");
                 })();
               }
             }}

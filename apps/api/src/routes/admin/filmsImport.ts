@@ -29,7 +29,6 @@ export function registerAdminFilmImportRoute(args: { router: Router; client: DbC
           {
             title: string;
             releaseYear: number | null;
-            releaseDate: string | null;
             posterPath: string | null;
             posterUrl: string | null;
             credits: unknown | null;
@@ -69,44 +68,33 @@ export function registerAdminFilmImportRoute(args: { router: Router; client: DbC
                   posterPath,
                   "w500"
                 );
-                const credits = {
-                  cast: Array.isArray(movie.credits?.cast)
-                    ? movie.credits.cast.map((c) => ({
-                        tmdb_id: c.id,
-                        name: c.name,
-                        character: c.character ?? null,
-                        order: c.order ?? null,
-                        credit_id: c.credit_id ?? null,
-                        profile_path: c.profile_path ?? null,
-                        profile_url: buildTmdbImageUrlFromConfig(
-                          cfg,
-                          "profile",
-                          c.profile_path,
-                          "w185"
-                        )
-                      }))
-                    : [],
-                  crew: Array.isArray(movie.credits?.crew)
-                    ? movie.credits.crew.map((c) => ({
-                        tmdb_id: c.id,
-                        name: c.name,
-                        department: c.department ?? null,
-                        job: c.job ?? null,
-                        credit_id: c.credit_id ?? null,
-                        profile_path: c.profile_path ?? null,
-                        profile_url: buildTmdbImageUrlFromConfig(
-                          cfg,
-                          "profile",
-                          c.profile_path,
-                          "w185"
-                        )
-                      }))
-                    : []
-                };
+                const credits = movie.credits
+                  ? {
+                      cast: Array.isArray(movie.credits.cast)
+                        ? movie.credits.cast.map((c) => ({
+                            tmdb_id: c.id,
+                            name: c.name,
+                            character: c.character ?? null,
+                            order: c.order ?? null,
+                            credit_id: c.credit_id ?? null,
+                            profile_path: c.profile_path ?? null
+                          }))
+                        : [],
+                      crew: Array.isArray(movie.credits.crew)
+                        ? movie.credits.crew.map((c) => ({
+                            tmdb_id: c.id,
+                            name: c.name,
+                            department: c.department ?? null,
+                            job: c.job ?? null,
+                            credit_id: c.credit_id ?? null,
+                            profile_path: c.profile_path ?? null
+                          }))
+                        : []
+                    }
+                  : null;
                 tmdbHydratedById.set(tmdbId, {
                   title: movie.title,
                   releaseYear,
-                  releaseDate: movie.release_date ?? null,
                   posterPath,
                   posterUrl,
                   credits
@@ -170,32 +158,27 @@ export function registerAdminFilmImportRoute(args: { router: Router; client: DbC
 
               await query(
                 tx,
-                `INSERT INTO film (title, country, tmdb_id, ref, release_year, tmdb_release_date, external_ids, poster_path, poster_url, tmdb_credits, tmdb_last_synced_at, tmdb_last_checked_at, tmdb_last_check_error)
-                     VALUES ($1, NULL, $2::int, $3, $4, $5, $6::jsonb, $7::text, $8::text, $9::jsonb, CASE WHEN $10::boolean THEN now() ELSE NULL END, CASE WHEN $10::boolean THEN now() ELSE NULL END, NULL)
+                `INSERT INTO film (title, country, tmdb_id, ref, release_year, external_ids, poster_path, poster_url, tmdb_credits, tmdb_last_synced_at)
+                 VALUES ($1, NULL, $2::int, $3, $4, $5::jsonb, $6::text, $7::text, $8::jsonb, CASE WHEN $6 IS NOT NULL OR $7 IS NOT NULL OR $8 IS NOT NULL THEN now() ELSE NULL END)
                  ON CONFLICT (tmdb_id)
                  DO UPDATE SET
                    title = EXCLUDED.title,
                    ref = COALESCE(film.ref, EXCLUDED.ref),
                    release_year = COALESCE(film.release_year, EXCLUDED.release_year),
-                     tmdb_release_date = COALESCE(EXCLUDED.tmdb_release_date, film.tmdb_release_date),
                    poster_path = COALESCE(EXCLUDED.poster_path, film.poster_path),
                    poster_url = COALESCE(EXCLUDED.poster_url, film.poster_url),
                    tmdb_credits = COALESCE(EXCLUDED.tmdb_credits, film.tmdb_credits),
                    external_ids = COALESCE(film.external_ids, EXCLUDED.external_ids),
-                     tmdb_last_synced_at = CASE WHEN $10::boolean THEN now() ELSE film.tmdb_last_synced_at END,
-                     tmdb_last_checked_at = CASE WHEN $10::boolean THEN now() ELSE film.tmdb_last_checked_at END,
-                     tmdb_last_check_error = CASE WHEN $10::boolean THEN NULL ELSE film.tmdb_last_check_error END`,
+                   tmdb_last_synced_at = CASE WHEN EXCLUDED.poster_path IS NOT NULL OR EXCLUDED.poster_url IS NOT NULL OR EXCLUDED.tmdb_credits IS NOT NULL THEN now() ELSE film.tmdb_last_synced_at END`,
                 [
                   effectiveTitle,
                   Number(tmdbId),
                   ref,
                   effectiveYear,
-                  hydratedRow?.releaseDate ?? null,
                   (obj as { external_ids?: unknown }).external_ids ?? null,
                   effectivePosterPath,
                   effectivePosterUrl,
-                  effectiveCredits ? JSON.stringify(effectiveCredits) : null,
-                  Boolean(hydratedRow)
+                  effectiveCredits ? JSON.stringify(effectiveCredits) : null
                 ]
               );
               upserted += 1;

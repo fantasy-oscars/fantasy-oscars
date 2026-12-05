@@ -1,22 +1,19 @@
 import type { AuthedRequest } from "../../auth/middleware.js";
-import { AppError } from "../../errors.js";
-import { SlidingWindowRateLimiter, registerLimiter } from "../../utils/rateLimiter.js";
+import { createRateLimitGuard } from "../../utils/rateLimitMiddleware.js";
 
-const globalSearchLimit = new SlidingWindowRateLimiter({
+const globalSearchLimit = createRateLimitGuard({
   windowMs: 60_000,
-  max: 120
+  max: 120,
+  key: () => "admin-tmdb-search"
 });
-registerLimiter(globalSearchLimit);
 
-const userSearchLimit = new SlidingWindowRateLimiter({
+const userSearchLimit = createRateLimitGuard({
   windowMs: 60_000,
-  max: 120
+  max: 30,
+  key: (req) => `user:${String((req as AuthedRequest).auth?.sub ?? "")}`
 });
-registerLimiter(userSearchLimit);
 
-export function assertAdminTmdbSearchAllowed(req: AuthedRequest): void {
-  const userKey = `user:${String(req.auth?.sub ?? "")}`;
-  if (!userSearchLimit.allow(userKey) || !globalSearchLimit.allow("admin-tmdb-search")) {
-    throw new AppError("RATE_LIMITED", 429, "Too many requests");
-  }
-}
+export const adminTmdbSearchRateLimits = [
+  globalSearchLimit.middleware,
+  userSearchLimit.middleware
+];

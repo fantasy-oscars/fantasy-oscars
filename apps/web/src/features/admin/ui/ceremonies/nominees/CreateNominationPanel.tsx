@@ -30,7 +30,7 @@ export function CreateNominationPanel(props: {
   setSongTitle: (next: string) => void;
   requiresContributor: boolean;
   creditsLoading: boolean;
-  creditsState: (ApiResult & { warning?: boolean }) | null;
+  creditsState: ApiResult | null;
   localContributorOptions: Array<{
     key: string;
     name: string;
@@ -120,11 +120,6 @@ export function CreateNominationPanel(props: {
 
             {props.creditsLoading || props.creditsState?.ok === false ? (
               <FormStatus loading={props.creditsLoading} result={props.creditsState} />
-            ) : null}
-            {props.creditsState?.warning ? (
-              <Text c="orange" role="status">
-                {props.creditsState.message}
-              </Text>
             ) : null}
 
             <Group className="admin-add-row" align="flex-end" wrap="wrap">
