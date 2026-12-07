@@ -185,6 +185,14 @@ describe("circuit waiver processing", () => {
   const viewer = (user: User) => ({ userId: user.id, isSuperAdmin: false });
 
   async function give(user: User, ...selectionIds: number[]) {
+    await giveAt(undefined, user, ...selectionIds);
+  }
+
+  async function giveAt(
+    occurredAt: Date | undefined,
+    user: User,
+    ...selectionIds: number[]
+  ) {
     for (const selectionId of selectionIds) {
       await runInTransaction(db.pool, async (tx) => {
         const league = (await getCircuitLeagueById(tx, circuitLeagueId))!;
@@ -193,7 +201,8 @@ describe("circuit waiver processing", () => {
           memberId: memberIds.get(user.id)!,
           addSelectionId: selectionId,
           dropSelectionId: null,
-          actorUserId: user.id
+          actorUserId: user.id,
+          occurredAt
         });
       });
     }
@@ -330,6 +339,51 @@ describe("circuit waiver processing", () => {
     expect(await outcome(first)).toBe("WON");
     expect(await outcome(second)).toBe("DROP_NOT_OWNED");
     expect(await rosterOf(alice)).toEqual([films[1], films[2], films[3]]);
+  });
+
+  it("stamps a win and its boundaries at the window's resolution instant", async () => {
+    await giveAt(BEFORE_W1, alice, films[0]!, films[1]!, films[2]!);
+    await claim(alice, films[3]!, { drop: films[0]! });
+
+    await runW1();
+
+    const instant = instantOfDay(W1.resolves_on);
+    const { rows } = await db.pool.query<{
+      kind: string;
+      occurred_at: Date;
+      acquired_at: Date | null;
+      released_at: Date | null;
+    }>(
+      `SELECT t.kind, t.occurred_at, a.acquired_at, r.released_at
+       FROM circuit_transaction t
+       LEFT JOIN circuit_ownership a ON a.acquired_transaction_id = t.id
+       LEFT JOIN circuit_ownership r ON r.released_transaction_id = t.id
+       WHERE t.kind = 'WAIVER'`
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.occurred_at).toEqual(instant);
+    expect(rows[0]!.acquired_at).toEqual(instant);
+    expect(rows[0]!.released_at).toEqual(instant);
+  });
+
+  it("stamps no earlier than the acquisition of the selection it drops", async () => {
+    await give(alice, films[0]!, films[1]!, films[2]!);
+    const claimId = await claim(alice, films[3]!, { drop: films[0]! });
+    const acquired = await db.pool.query<{ acquired_at: Date }>(
+      `SELECT acquired_at FROM circuit_ownership
+       WHERE selection_id = $1 AND released_at IS NULL`,
+      [films[0]]
+    );
+
+    await runW1();
+
+    expect(await outcome(claimId)).toBe("WON");
+    const { rows } = await db.pool.query<{ occurred_at: Date }>(
+      `SELECT occurred_at FROM circuit_transaction WHERE kind = 'WAIVER'`
+    );
+    expect(rows[0]!.occurred_at.getTime()).toBeGreaterThan(
+      acquired.rows[0]!.acquired_at.getTime()
+    );
   });
 
   it("fails a claim without a drop at capacity and wins it with space", async () => {

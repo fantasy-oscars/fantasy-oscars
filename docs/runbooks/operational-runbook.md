@@ -162,6 +162,36 @@ It runs every due window under the scheduler's advisory lock and prints what it 
 
 Never delete a `circuit_waiver_run` row to force a re-run: its wins are already in the transaction log and rosters.
 
+## Circuit waiver stamps repair
+
+A waiver result takes effect at its window's resolution instant (00:00 Pacific on the resolution day), whenever the run happens, so it is ahead of any scoring occasion that day. Runs before this rule stamped their WAIVER transactions, and the ownership boundaries they made, with the time of the run. A run just after midnight then opened its add after an occasion on the resolution day, and the add did not score for the claimant. Migration `037_circuit_waiver_resolution_instant.sql` moves those stamps back.
+
+**After deploying 037.** The migration repairs ownership, not points. Rebuild the ledger of every Circuit that has a league with waiver transactions (idempotent, so rebuilding all of them is safe), as in the [score rebuild](#circuit-score-rebuild):
+
+```sql
+SELECT DISTINCT cl.circuit_id
+FROM circuit_transaction t
+JOIN circuit_league cl ON cl.id = t.circuit_league_id
+WHERE t.kind = 'WAIVER';
+```
+
+`POST /admin/circuits/<id>/scores/rebuild` for each id. The migration also prints a notice naming the leagues it moved.
+
+**Runs the migration left alone.** It repairs a run whole or not at all, and skips one when another transaction touched the run's added or dropped selection between the resolution instant and the run (for example the previous owner dropped it at 00:30 and the run, at 01:00, gave it to the claimant). Moving that run to 00:00 would give a selection two owners, so it prints a warning (`circuit waiver repair skipped`) and leaves it. List what remains:
+
+```sql
+SELECT t.id, t.circuit_league_id, t.occurred_at,
+       ((r.window_ends_on + 1)::timestamp AT TIME ZONE 'America/Los_Angeles') AS resolution_instant
+FROM circuit_transaction t
+JOIN circuit_waiver_claim c ON c.id = t.claim_id
+JOIN circuit_waiver_run r ON r.id = c.run_id
+WHERE t.kind = 'WAIVER'
+  AND t.occurred_at > ((r.window_ends_on + 1)::timestamp AT TIME ZONE 'America/Los_Angeles')
+ORDER BY t.circuit_league_id, t.occurred_at;
+```
+
+Each row is a decision for the owner: the occasions on that resolution day were scored with the add arriving late, which is the old behaviour. Fix it only with a reviewed one-off script that also settles the conflicting transaction; the history tables are append-only by trigger.
+
 ## Circuit score rebuild
 
 Full-season points live in `circuit_score_entry`, a ledger rebuilt from ownership history, nominations, winners and league weights (see [Circuit, scoring and standings](../architecture/circuit.md#scoring-and-standings)). Writes rebuild it automatically; a failed automatic rebuild logs `circuit_score_rebuild_failed` (or `circuit_score_day_rebuild_failed` from the scheduler) and leaves the write in place.

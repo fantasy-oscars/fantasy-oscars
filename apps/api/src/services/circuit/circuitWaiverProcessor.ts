@@ -24,6 +24,7 @@ import {
   rotateWaiverPriorities,
   waiverClaimFailure,
   waiverRunExpiresChips,
+  waiverRunInstant,
   type DueWaiverWindow,
   type WaiverFailureReason,
   type WaiverPriority
@@ -45,6 +46,10 @@ import { emitCircuitWaiverResult } from "./circuitWaiverEvents.js";
  *    the previous one left. A win is one WAIVER transaction through
  *    applyOwnershipChange and consumes its chip; a loss changes nothing but
  *    the claim.
+ *    Its transaction, and so its acquire and release boundaries, are stamped
+ *    with the window's resolution instant (waiverRunInstant), not the time
+ *    of the run, so a late run still takes effect ahead of any occasion on
+ *    the resolution day.
  * 4. Expire the league's available chips if this is its first window.
  * 5. Rewrite rolling priority once, and complete the run.
  *
@@ -129,7 +134,12 @@ export async function processCircuitWaiverWindow(
         addSelectionId: claim.selection_id,
         dropSelectionId: claim.drop_selection_id,
         claimId: claim.id,
-        actorUserId: null
+        actorUserId: null,
+        occurredAt: waiverRunInstant(
+          window.resolves_on,
+          held.find((h) => h.selection_id === claim.drop_selection_id)?.acquired_at ??
+            null
+        )
       });
       await resolveCircuitWaiverClaim(tx, claim.id, runId, null);
       if (claim.chip_id !== null && claim.chip_pick_number !== null) {

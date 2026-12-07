@@ -5,7 +5,10 @@ import { instantOfDay, resultsDateOf } from "../../domain/circuit.js";
 import { addDays } from "../../domain/waiverWindows.js";
 import { log } from "../../logger.js";
 import { getCircuitLeagueDueWaiverWindows } from "./circuitOwnership.js";
-import { rebuildCircuitScoresForDay } from "./circuitScoring.js";
+import {
+  rebuildCircuitScoresAfterWrite,
+  rebuildCircuitScoresForDay
+} from "./circuitScoring.js";
 import {
   processCircuitWaiverWindow,
   type CircuitWaiverRunResult
@@ -17,7 +20,9 @@ import {
  * instance runs waivers at a time. Each check runs every window whose
  * resolution instant has passed and that has no run, oldest first. Windows
  * are found from the dates, not from the clock of the last check, so a check
- * after downtime catches up on everything missed.
+ * after downtime catches up on everything missed. A run that moved a
+ * contender re-scores the league's occasions, so its results count at any
+ * occasion from the window's resolution instant on.
  */
 
 // Chosen constant, distinct from the draft sweeper's; stable across processes.
@@ -59,6 +64,16 @@ export async function runDueCircuitWaivers(
         if (result) {
           log({ level: "info", msg: "circuit_waiver_run_completed", ...result });
           results.push(result);
+          // The run's adds and drops took effect at its resolution instant,
+          // which can be before occasions already scored (a late run, or the
+          // day's own rebuild having happened first), so re-score the league.
+          if (result.won > 0) {
+            await rebuildCircuitScoresAfterWrite(
+              pool,
+              { circuitLeagueId: league.id },
+              "waiver_run"
+            );
+          }
         }
       }
     } catch (err) {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { instantOfDay } from "../../../src/domain/circuit.js";
+import { waiverRunInstant } from "../../../src/domain/circuitWaivers.js";
+import { waiverWindows } from "../../../src/domain/waiverWindows.js";
 import { matchOccasion } from "../../../src/domain/circuitMatching.js";
 import {
   roundPoints,
@@ -271,5 +273,84 @@ describe("scoreOccasion", () => {
       scoreOccasion(intervals, occasion("WIN"), [match(8), match(7)], matrix(), LATER);
     expect(run()).toEqual(run());
     expect(run().map((e) => e.selection_id)).toEqual([7, 8]);
+  });
+});
+
+describe("waiver adds on an occasion's resolution day", () => {
+  const HOUR = 3_600_000;
+  // Member 1 claims selection 8 from member 2, dropping selection 7 (which
+  // member 3 then claims). A run is stamped at its window's resolution
+  // instant however late it happens, so its boundaries sit at that instant.
+  const claimIntervals = (resolvesOn: string) => {
+    const instant = waiverRunInstant(resolvesOn);
+    return [
+      interval(1, 1, 7, DRAFTED, instant),
+      interval(2, 3, 7, instant),
+      interval(3, 2, 8, DRAFTED, instant),
+      interval(4, 1, 8, instant)
+    ];
+  };
+  const owners = (entries: ReturnType<typeof scoreOccasion>) =>
+    entries.map((e) => [e.selection_id, e.member_id]);
+
+  it("takes effect at the window's resolution instant", () => {
+    expect(waiverRunInstant(NOMINATION_DAY)).toEqual(instantOfDay(NOMINATION_DAY));
+  });
+
+  it.each([
+    ["on the day", 5_000],
+    ["hours late", 7 * HOUR],
+    ["a day late", 24 * HOUR]
+  ])(
+    "scores the claimant for the add and not the drop, the run being %s",
+    (_label, lateMs) => {
+      const instant = waiverRunInstant(NOMINATION_DAY);
+      const entries = scoreOccasion(
+        claimIntervals(NOMINATION_DAY),
+        occasion("NOMINATION"),
+        [match(7), match(8)],
+        matrix(),
+        new Date(instant.getTime() + lateMs)
+      );
+      expect(owners(entries)).toEqual([
+        [7, 3],
+        [8, 1]
+      ]);
+      expect(total(entries, 1)).toBe(1);
+    }
+  );
+
+  it("would miss the add if the run were stamped after the instant", () => {
+    const stampedLate = new Date(instantOfDay(NOMINATION_DAY).getTime() + 5_000);
+    const entries = scoreOccasion(
+      [interval(3, 2, 8, DRAFTED, stampedLate), interval(4, 1, 8, stampedLate)],
+      occasion("NOMINATION"),
+      [match(8)],
+      matrix(),
+      LATER
+    );
+    expect(total(entries, 1)).toBe(0);
+    expect(total(entries, 2)).toBe(1);
+  });
+
+  it("holds for the final occasion, whose day resolves the last window", () => {
+    // Scoring days Jan 10 and Jan 12: the window covers Jan 10 to 11 and
+    // resolves at 00:00 on Jan 12, the instant of the final occasion.
+    const last = waiverWindows(["2027-01-10", "2027-01-12"]).at(-1)!;
+    expect(last.resolves_on).toBe("2027-01-12");
+    const instant = waiverRunInstant(last.resolves_on);
+    const entries = scoreOccasion(
+      claimIntervals(last.resolves_on),
+      occasion("WIN", "2027-01-12"),
+      [match(7), match(8)],
+      matrix(),
+      new Date(instant.getTime() + 9 * HOUR)
+    );
+    expect(owners(entries)).toEqual([
+      [7, 3],
+      [8, 1]
+    ]);
+    expect(total(entries, 1)).toBe(2);
+    expect(total(entries, 2)).toBe(0);
   });
 });

@@ -197,3 +197,27 @@ export function waiverRunExpiresChips(
 ): boolean {
   return instantOfDay(windowStartsOn).getTime() >= draftCompletedAt.getTime();
 }
+
+/**
+ * The instant a waiver run's results take effect: its window's resolution
+ * instant, 00:00 Pacific on `resolves_on`, however late the run happens. An
+ * occasion on that day shares the instant, and ownership intervals are
+ * half-open, so the claimant holds the added selection at the occasion and
+ * the one dropped is not held. Free agency and drops stay closed from that
+ * instant until the run, so no other transaction can land in between.
+ *
+ * `notBefore` is when the selection the claim drops was acquired. A date edit
+ * can resolve a window after the fact, behind an acquisition; an interval
+ * cannot be released before it began, and the claimant did not hold the drop
+ * at the resolution instant, so the later of the two is used, a millisecond
+ * on (the acquisition reaches JavaScript without its microseconds).
+ */
+export function waiverRunInstant(
+  resolvesOn: string,
+  notBefore: Date | null = null
+): Date {
+  const instant = instantOfDay(resolvesOn);
+  return notBefore !== null && notBefore.getTime() > instant.getTime()
+    ? new Date(notBefore.getTime() + 1)
+    : instant;
+}

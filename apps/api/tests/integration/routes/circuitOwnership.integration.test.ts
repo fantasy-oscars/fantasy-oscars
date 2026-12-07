@@ -461,6 +461,38 @@ describe("circuit ownership", () => {
     expect((await add(alice, films[0]!)).status).toBe(200);
   });
 
+  it("refuses free agency and drops between a window's resolution and its run", async () => {
+    const fourDaysAgo = resultsDateOf(new Date(Date.now() - 4 * DAY_MS));
+    await db.pool.query(
+      `UPDATE ceremony SET nominations_on = $2::date, starts_at = $3 WHERE id = $1`,
+      [ceremonyId, fourDaysAgo, new Date(Date.now() + 60 * DAY_MS)]
+    );
+    expect((await add(alice, films[0]!)).status).toBe(200);
+    // The draft finished before the window, which resolved yesterday unrun.
+    await db.pool.query(
+      `INSERT INTO circuit_draft (circuit_league_id, status, rounds, started_at, completed_at)
+       VALUES ($1, 'COMPLETED', 3, $2, $2)`,
+      [circuitLeagueId, new Date(Date.now() - 10 * DAY_MS)]
+    );
+
+    const freeAgent = await add(bob, films[1]!);
+    expect(freeAgent.status).toBe(409);
+    expect(freeAgent.body.error.code).toBe("CIRCUIT_WAIVER_WINDOW_OPEN");
+    const dropped = await drop(alice, films[0]!);
+    expect(dropped.status).toBe(409);
+    expect(dropped.body.error.code).toBe("CIRCUIT_WAIVER_WINDOW_OPEN");
+    expect(await rosterIds(alice)).toEqual([films[0]]);
+
+    await db.pool.query(
+      `INSERT INTO circuit_waiver_run
+         (circuit_league_id, window_starts_on, window_ends_on, priority_before)
+       VALUES ($1, $2::date, $2::date + 2, '[]'::jsonb)`,
+      [circuitLeagueId, fourDaysAgo]
+    );
+    expect((await drop(alice, films[0]!)).status).toBe(200);
+    expect((await add(bob, films[1]!)).status).toBe(200);
+  });
+
   it("allows adds and drops only in season, and only for the season's members", async () => {
     await db.pool.query(`UPDATE circuit_league SET status = 'DRAFTING' WHERE id = $1`, [
       circuitLeagueId

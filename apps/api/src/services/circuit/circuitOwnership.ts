@@ -76,6 +76,8 @@ export type OwnershipChange = {
   claimId?: number | null;
   /** Null for system actions (auto-draft, waiver processing). */
   actorUserId: number | null;
+  /** The effective instant; now() when omitted. Waiver runs pass their window's. */
+  occurredAt?: Date;
 };
 
 const SELECTION_TAKEN = () =>
@@ -85,7 +87,8 @@ const SELECTION_TAKEN = () =>
  * Applies one add, drop, or add with a drop as one transaction row. Call it
  * inside a database transaction (`tx`); it locks the member row first, so a
  * member's acquisitions are serialised and the capacity counts are current.
- * The drop closes before the add opens, both at the transaction's instant.
+ * The drop closes before the add opens, both at the transaction's instant
+ * (`occurredAt` when given, as for a waiver run, else now).
  */
 export async function applyOwnershipChange(
   tx: DbClient,
@@ -143,7 +146,8 @@ export async function applyOwnershipChange(
     drop_selection_id: change.dropSelectionId,
     draft_pick_id: draftPickId,
     claim_id: claimId,
-    actor_user_id: change.actorUserId
+    actor_user_id: change.actorUserId,
+    occurred_at: change.occurredAt ?? null
   });
   if (drop) await closeCircuitOwnership(tx, drop.id, transaction);
   if (change.addSelectionId !== null) {
@@ -410,7 +414,12 @@ export async function getCircuitSelectionOwner(
   return findSelectionOwner(client, circuitLeague.id, selectionId);
 }
 
-/** Drops a selection from the viewer's roster at once; allowed in a window too. */
+/**
+ * Drops a selection from the viewer's roster at once; allowed in a window too,
+ * but not between a window's resolution and its run: a waiver run is stamped
+ * at the resolution instant, so a drop landing after it would overlap the
+ * run's intervals.
+ */
 export async function dropCircuitSelection(
   pool: Pool,
   circuitLeagueId: number,
@@ -426,6 +435,14 @@ export async function dropCircuitSelection(
     );
     assertCircuitLeagueInSeason(circuitLeague);
     const member = await requireOwnMember(tx, circuitLeague, viewer);
+    if ((await getCircuitLeagueDueWaiverWindows(tx, circuitLeague, now)).length > 0) {
+      throw new AppError(
+        "CIRCUIT_WAIVER_WINDOW_OPEN",
+        409,
+        "Drops reopen once the last waiver claims are processed",
+        { window: null }
+      );
+    }
     await applyOwnershipChange(tx, circuitLeague, {
       kind: "DROP",
       memberId: member.id,

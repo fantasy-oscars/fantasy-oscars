@@ -34,7 +34,9 @@ import { createApiAgent, type ApiAgent } from "../../support/supertest.js";
 // One season of a Circuit, end to end, on a simulated clock: two leagues with
 // different enabled events draft, score Critics Choice nominations, run their
 // waiver windows, trade a contender mid-season, absorb a date correction and
-// finish with standings checked against totals worked out by hand below.
+// finish with standings checked against totals worked out by hand below. A
+// third league, on a single late event, has a waiver window that resolves on
+// the day of its final occasion and is run hours late.
 //
 // Every write goes through the services and admin routes at the simulated
 // instant; nothing waits in real time. The season runs in 2040-41 so the
@@ -50,6 +52,8 @@ const GUILD_NOMINATIONS = "2041-01-22";
 const OSCARS_NOMINATIONS = "2041-01-23";
 const GUILD_WIN = "2041-02-20";
 const OSCARS_WIN = "2041-03-03";
+const SOCIETY_NOMINATIONS = "2041-03-10";
+const SOCIETY_WIN = "2041-03-12";
 
 /** `hours` and `minutes` past 00:00 Pacific on `day`. */
 const at = (day: string, hours: number, minutes = 0) =>
@@ -100,8 +104,8 @@ describe("a simulated Circuit season", () => {
     // --- The Circuit: one Picture category and three events, each one ceremony.
     admin = await insertUser(pool, { username: "admin" });
     await pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [admin.id]);
-    const [alice, bob, carol, dave, erin] = await Promise.all(
-      ["alice", "bob", "carol", "dave", "erin"].map((username) =>
+    const [alice, bob, carol, dave, erin, frank, gina] = await Promise.all(
+      ["alice", "bob", "carol", "dave", "erin", "frank", "gina"].map((username) =>
         insertUser(pool, { username })
       )
     );
@@ -160,9 +164,11 @@ describe("a simulated Circuit season", () => {
     const critics = await insertCircuitCeremony("critics", 0);
     const guild = await insertCircuitCeremony("guild", 1);
     const oscars = await insertCircuitCeremony("oscars", 2);
+    const society = await insertCircuitCeremony("society", 3);
     await setDates(critics, CRITICS_NOMINATIONS, CRITICS_WIN);
     await setDates(guild, GUILD_NOMINATIONS_AS_ENTERED, GUILD_WIN);
     await setDates(oscars, OSCARS_NOMINATIONS, OSCARS_WIN);
+    await setDates(society, SOCIETY_NOMINATIONS, SOCIETY_WIN);
 
     // Films P1..P9, each one Picture selection.
     const films: number[] = [];
@@ -268,10 +274,10 @@ describe("a simulated Circuit season", () => {
       return (res.body as { nomination_id: number }).nomination_id;
     }
 
-    async function enterWinner(ceremony: Ceremony, nominationId: number) {
+    async function enterWinner(ceremony: Ceremony, ...nominationIds: number[]) {
       const res = await send("post", "/admin/winners", {
         category_edition_id: ceremony.editionId,
-        nomination_ids: [nominationId]
+        nomination_ids: nominationIds
       });
       expect(res.status).toBe(200);
     }
@@ -333,13 +339,19 @@ describe("a simulated Circuit season", () => {
     // Guild out and weighs the Oscars double.
     const usersA = [alice, bob, carol];
     const usersB = [dave, erin];
-    const leagueA = await createCircuitLeague(usersA, 2);
+    const usersC = [frank, gina];
+    const leagueA = await createCircuitLeague(usersA, 2, { disabled: [society] });
     const leagueB = await createCircuitLeague(usersB, 2, {
-      disabled: [guild],
+      disabled: [guild, society],
       weights: [[oscars, 2]]
+    });
+    // League C scores the Society alone: nominations Mar 10, the final win Mar 12.
+    const leagueC = await createCircuitLeague(usersC, 1, {
+      disabled: [critics, guild, oscars]
     });
     remember(leagueA, usersA);
     remember(leagueB, usersB);
+    remember(leagueC, usersC);
 
     // --- Draft day. League A: three seats, two rounds, 90-second clock.
     await clock.set(at(DRAFT_DAY, 18));
@@ -414,11 +426,23 @@ describe("a simulated Circuit season", () => {
     await pick(draftB.draftId, t2, P[2]!);
     await pick(draftB.draftId, t1, P[6]!);
 
+    // League C: one seat each, one pick apiece.
+    await clock.set(at(DRAFT_DAY, 21));
+    const draftC = await startDraft(leagueC, frank, usersC);
+    const [, c1, c2] = draftC.bySeat as [never, User, User];
+    await clock.advance(5_000);
+    await pick(draftC.draftId, c1, P[1]!);
+    await pick(draftC.draftId, c2, P[2]!);
+
     const statuses = await pool.query<{ status: string }>(
       `SELECT status FROM circuit_league WHERE id = ANY($1::int[]) ORDER BY id`,
-      [[leagueA.id, leagueB.id]]
+      [[leagueA.id, leagueB.id, leagueC.id]]
     );
-    expect(statuses.rows.map((r) => r.status)).toEqual(["IN_SEASON", "IN_SEASON"]);
+    expect(statuses.rows.map((r) => r.status)).toEqual([
+      "IN_SEASON",
+      "IN_SEASON",
+      "IN_SEASON"
+    ]);
     expect(await rosters(leagueA)).toEqual({
       [s1.username]: ["P1", "P4"],
       [s2.username]: ["P2"],
@@ -605,7 +629,76 @@ describe("a simulated Circuit season", () => {
     await clock.set(at(OSCARS_WIN, 21));
     await enterWinner(oscars, oscarsNominations.get(2)!);
 
-    // --- Every ownership change is dated in the simulation.
+    // --- League C: a window that resolves on its final occasion's day. The
+    // Society nominates P1, P2 and P3 on Mar 10 (c1 holds P1, c2 holds P2; P3
+    // is a free agent), so the window covers Mar 10-11 and resolves at 00:00
+    // Mar 12, the instant of the Society win: the final occasion.
+    await clock.set(at(SOCIETY_NOMINATIONS, 9));
+    const societyNominations = new Map<number, number>();
+    for (const i of [1, 2, 3]) {
+      societyNominations.set(i, await nominate(society, films[i]!));
+    }
+    await clock.set(at("2041-03-11", 12));
+    await createCircuitWaiverClaim(pool, leagueC.id, viewer(c2), {
+      selectionId: P[3]!,
+      dropSelectionId: P[2]!,
+      chipId: null
+    });
+
+    // The server is down over the resolution instant. The win (a tie of P2
+    // and P3) is entered that evening and scores with the claim unprocessed:
+    // c2 still holds P2, and P3 is nobody's.
+    await clock.set(at(SOCIETY_WIN, 21));
+    await enterWinner(society, societyNominations.get(2)!, societyNominations.get(3)!);
+    const societyNominationRows = [
+      [c1.username, "P1", "NOMINATION", SOCIETY_NOMINATIONS, 1],
+      [c2.username, "P2", "NOMINATION", SOCIETY_NOMINATIONS, 1]
+    ];
+    expect(await ledger(leagueC)).toEqual([
+      ...societyNominationRows,
+      [c2.username, "P2", "WIN", SOCIETY_WIN, 2]
+    ]);
+    // Nothing can land between the resolution instant and the run: the
+    // dropped contender cannot be dropped, nor the add picked up elsewhere.
+    await expect(
+      dropCircuitSelection(pool, leagueC.id, viewer(c2), P[2]!)
+    ).rejects.toMatchObject({ code: "CIRCUIT_WAIVER_WINDOW_OPEN" });
+
+    // The run, hours late, stamps the swap at the resolution instant, and
+    // the ledger is rebuilt: P3's win now belongs to c2 and P2's no longer
+    // does, though the occasion had already been scored without the claim.
+    await clock.set(at(SOCIETY_WIN, 22));
+    const lateRuns = await runDueCircuitWaivers(pool);
+    expect(
+      lateRuns.map((r) => [r.circuit_league_id, r.window_starts_on, r.won, r.lost])
+    ).toEqual([[leagueC.id, SOCIETY_NOMINATIONS, 1, 0]]);
+    expect(await rosters(leagueC)).toEqual({
+      [c1.username]: ["P1"],
+      [c2.username]: ["P3"]
+    });
+    const swap = await pool.query<{
+      selection_id: number;
+      acquired: Date;
+      released: Date | null;
+    }>(
+      `SELECT selection_id::int, acquired_at AS acquired, released_at AS released
+       FROM circuit_ownership
+       WHERE circuit_league_id = $1 AND member_id = $2 ORDER BY id`,
+      [leagueC.id, leagueC.members.get(c2.id)]
+    );
+    const resolution = instantOfDay(SOCIETY_WIN);
+    expect(swap.rows.map((r) => [label.get(r.selection_id), r.released])).toEqual([
+      ["P2", resolution],
+      ["P3", null]
+    ]);
+    expect(swap.rows[1]!.acquired).toEqual(resolution);
+    expect(await ledger(leagueC)).toEqual([
+      ...societyNominationRows,
+      [c2.username, "P3", "WIN", SOCIETY_WIN, 2]
+    ]);
+
+    // --- Every ownership change is dated in the simulation; a waiver run is
+    // dated at its window's resolution instant, though it runs on Dec 13.
     const log = await pool.query<{ kind: string; occurred_at: Date }>(
       `SELECT kind, occurred_at FROM circuit_transaction
        WHERE circuit_league_id = $1 ORDER BY occurred_at, id`,
@@ -617,8 +710,8 @@ describe("a simulated Circuit season", () => {
       ["DRAFT", DRAFT_DAY],
       ["DRAFT", DRAFT_DAY],
       ["SUPPLEMENTAL", DRAFT_DAY],
-      ["WAIVER", "2040-12-13"],
-      ["WAIVER", "2040-12-13"],
+      ["WAIVER", "2040-12-12"],
+      ["WAIVER", "2040-12-12"],
       ["DROP", "2041-01-13"],
       ["FREE_AGENT", "2041-01-16"]
     ]);
@@ -688,11 +781,18 @@ describe("a simulated Circuit season", () => {
     ];
     expect(await standings(leagueA, alice)).toEqual(finalA);
     expect(await standings(leagueB, dave)).toEqual(finalB);
+    // League C: c2 scores P2's nomination and, after the late run, P3's win.
+    const finalC = [
+      [1, c2.username, 3],
+      [2, c1.username, 1]
+    ];
+    expect(await standings(leagueC, frank)).toEqual(finalC);
 
     // A full rebuild after the season changes nothing.
     await clock.advance(24 * 3600_000);
     await rebuildCircuitScores(pool, { circuitId });
     expect(await standings(leagueA, alice)).toEqual(finalA);
     expect(await standings(leagueB, dave)).toEqual(finalB);
+    expect(await standings(leagueC, frank)).toEqual(finalC);
   }, 60_000);
 });
