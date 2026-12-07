@@ -9,3 +9,4 @@ coverage
 apps/*/dist
 packages/*/dist
 apps/web/tests/unit/ui/fixtures
+tests/tour/runs
