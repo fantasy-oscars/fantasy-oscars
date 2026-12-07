@@ -104,6 +104,21 @@ describe("Circuit candidate filters", () => {
     ).toEqual(["film-2", "film-3"]);
   });
 
+  it("matches the search text regardless of case and accents", () => {
+    const rows = [
+      candidate("cruz", {
+        performer: { tmdb_id: 955, name: "Penélope Cruz" }
+      }),
+      candidate("other")
+    ];
+    expect(
+      filterAndSortCircuitCandidates(rows, {
+        ...DEFAULT_CIRCUIT_CANDIDATE_FILTERS,
+        search: "PENELOPE"
+      }).map((row) => row.key)
+    ).toEqual(["cruz"]);
+  });
+
   it("sorts points descending by default and uses deterministic ties", () => {
     const rows = [
       candidate("z", {
