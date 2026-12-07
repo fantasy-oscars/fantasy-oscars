@@ -301,39 +301,22 @@ export function NominationEditPeopleSection(props: {
 
                   <Group gap="xs" wrap="nowrap">
                     {!isCeremonyOpen ? (
-                      <>
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label="Link contributor to TMDB"
-                          onClick={() => {
-                            setPersonLinkOpenId((prev) =>
-                              prev === c.person_id ? null : c.person_id
-                            );
-                            setPersonTmdbId(c.tmdb_id ? String(c.tmdb_id) : "");
-                          }}
-                        >
-                          <Text component="span" className="gicon" aria-hidden="true">
-                            add_link
-                          </Text>
-                        </ActionIcon>
-                        <ActionIcon
-                          variant="subtle"
-                          aria-label="Remove contributor"
-                          onClick={() => {
-                            if (!c.nomination_contributor_id) return;
-                            void onRemoveContributor(
-                              nominationId,
-                              c.nomination_contributor_id
-                            );
-                          }}
-                        >
-                          <Text component="span" className="gicon" aria-hidden="true">
-                            {String.fromCharCode(0xe872)}
-                          </Text>
-                        </ActionIcon>
-                      </>
+                      <ActionIcon
+                        variant="subtle"
+                        aria-label="Link contributor to TMDB"
+                        onClick={() => {
+                          setPersonLinkOpenId((prev) =>
+                            prev === c.person_id ? null : c.person_id
+                          );
+                          setPersonTmdbId(c.tmdb_id ? String(c.tmdb_id) : "");
+                        }}
+                      >
+                        <Text component="span" className="gicon" aria-hidden="true">
+                          add_link
+                        </Text>
+                      </ActionIcon>
                     ) : null}
-                    {!contributorAssociationsLocked && isCeremonyOpen ? (
+                    {!contributorAssociationsLocked ? (
                       <ActionIcon
                         variant="subtle"
                         aria-label="Remove contributor"

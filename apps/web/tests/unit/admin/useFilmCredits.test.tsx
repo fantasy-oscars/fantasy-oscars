@@ -4,8 +4,8 @@ import { useFilmCredits } from "@/features/admin/screens/ceremonies/nominees/use
 
 describe("useFilmCredits", () => {
   it("drops the previous film's credits as soon as the film changes", async () => {
-    const getFilmCredits = vi.fn((tmdbId: number) =>
-      tmdbId === 100
+    const getFilmCredits = vi.fn((filmId: number) =>
+      filmId === 10
         ? Promise.resolve({ cast: [{ name: "Cast From X" }] })
         : new Promise<unknown>(() => {})
     );
@@ -19,7 +19,7 @@ describe("useFilmCredits", () => {
       { initialProps: { filmId: 10 } }
     );
     await waitFor(() => expect(result.current.filmCredits?.cast).toHaveLength(1));
-    expect(getFilmCredits).toHaveBeenCalledWith(100);
+    expect(getFilmCredits).toHaveBeenCalledWith(10);
 
     rerender({ filmId: 20 });
     expect(result.current.filmCredits).toBeNull();

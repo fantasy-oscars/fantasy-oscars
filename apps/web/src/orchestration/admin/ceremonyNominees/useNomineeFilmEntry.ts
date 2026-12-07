@@ -50,12 +50,9 @@ export function useNomineeFilmEntry(args: {
     return buildSelectedCredits(selectedContributors);
   }, [selectedContributors]);
 
-  /** Clears the film, credits and contributor selection (not the song title or category). */
-  const resetFilmEntry = useCallback(() => {
+  /** Drops loaded credits and picked contributors, and ignores any credits request in flight. */
+  const clearCreditsAndContributors = useCallback(() => {
     creditsRequestSequence.current += 1;
-    setFilmInput("");
-    setSelectedFilmId(null);
-    setFilmTitleFallback("");
     setCreditsLoading(false);
     setCredits(null);
     setCreditsState(null);
@@ -63,6 +60,14 @@ export function useNomineeFilmEntry(args: {
     setPendingContributorInput("");
     setCreditQuery("");
   }, []);
+
+  /** Clears the film, credits and contributor selection (not the song title or category). */
+  const resetFilmEntry = useCallback(() => {
+    setFilmInput("");
+    setSelectedFilmId(null);
+    setFilmTitleFallback("");
+    clearCreditsAndContributors();
+  }, [clearCreditsAndContributors]);
 
   const loadFilmCredits = useCallback(async (film: CandidateFilm) => {
     const requestSequence = ++creditsRequestSequence.current;
@@ -133,16 +138,10 @@ export function useNomineeFilmEntry(args: {
 
   const resolveFilmSelection = useCallback(
     async (value: string) => {
-      creditsRequestSequence.current += 1;
       setFilmInput(value);
       setSelectedFilmId(null);
       setFilmTitleFallback("");
-      setCreditsLoading(false);
-      setCredits(null);
-      setCreditsState(null);
-      setSelectedContributors([]);
-      setPendingContributorInput("");
-      setCreditQuery("");
+      clearCreditsAndContributors();
 
       const trimmed = value.trim();
       if (!/^[0-9]+$/.test(trimmed)) return;
@@ -159,23 +158,17 @@ export function useNomineeFilmEntry(args: {
         });
       }
     },
-    [films, selectResolvedFilm]
+    [clearCreditsAndContributors, films, selectResolvedFilm]
   );
 
   const selectFilmFromPicker = useCallback(
     async (film: CandidateFilm) => {
       const id = Number(film.id);
       if (!Number.isFinite(id) || id <= 0) return;
-      creditsRequestSequence.current += 1;
       setFilmInput(formatFilmTitleWithYear(film.title, film.release_year ?? null));
       setSelectedFilmId(id);
       setFilmTitleFallback("");
-      setCreditsLoading(false);
-      setCredits(null);
-      setCreditsState(null);
-      setSelectedContributors([]);
-      setPendingContributorInput("");
-      setCreditQuery("");
+      clearCreditsAndContributors();
 
       if (Number.isInteger(film.tmdb_id) && Number(film.tmdb_id) > 0) {
         await loadFilmCredits(film);
@@ -186,26 +179,24 @@ export function useNomineeFilmEntry(args: {
         });
       }
     },
-    [loadFilmCredits]
+    [clearCreditsAndContributors, loadFilmCredits]
   );
 
-  const createUnlinkedFilmFromInput = useCallback((input: string) => {
-    creditsRequestSequence.current += 1;
-    const parsed = parseFilmTitleWithYear(input.trim());
-    if (!parsed.title) return;
-    setFilmInput(parsed.title);
-    setSelectedFilmId(null);
-    setFilmTitleFallback(parsed.title);
-    setCreditsLoading(false);
-    setCredits(null);
-    setCreditsState({
-      ok: true,
-      message: "Will create a new unlinked film with this title on save."
-    });
-    setSelectedContributors([]);
-    setPendingContributorInput("");
-    setCreditQuery("");
-  }, []);
+  const createUnlinkedFilmFromInput = useCallback(
+    (input: string) => {
+      const parsed = parseFilmTitleWithYear(input.trim());
+      if (!parsed.title) return;
+      setFilmInput(parsed.title);
+      setSelectedFilmId(null);
+      setFilmTitleFallback(parsed.title);
+      clearCreditsAndContributors();
+      setCreditsState({
+        ok: true,
+        message: "Will create a new unlinked film with this title on save."
+      });
+    },
+    [clearCreditsAndContributors]
+  );
 
   const selectTmdbFilmCandidate = useCallback(
     async (candidate: {
@@ -213,16 +204,10 @@ export function useNomineeFilmEntry(args: {
       title: string;
       release_year: number | null;
     }) => {
-      creditsRequestSequence.current += 1;
       setFilmInput(formatFilmTitleWithYear(candidate.title, candidate.release_year));
       setSelectedFilmId(null);
       setFilmTitleFallback("");
-      setCreditsLoading(false);
-      setCredits(null);
-      setCreditsState(null);
-      setSelectedContributors([]);
-      setPendingContributorInput("");
-      setCreditQuery("");
+      clearCreditsAndContributors();
       setManualLoading(true);
       setManualState(null);
 
@@ -288,7 +273,13 @@ export function useNomineeFilmEntry(args: {
       });
       setManualLoading(false);
     },
-    [loadFilmCredits, setFilms, setManualLoading, setManualState]
+    [
+      clearCreditsAndContributors,
+      loadFilmCredits,
+      setFilms,
+      setManualLoading,
+      setManualState
+    ]
   );
 
   return {

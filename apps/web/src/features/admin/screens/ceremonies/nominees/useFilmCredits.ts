@@ -28,7 +28,8 @@ function coerceFilmCredits(creditsUnknown: unknown): FilmCredits | null {
 export function useFilmCredits(args: {
   filmId: number | null;
   filmTmdbId: number | null;
-  getFilmCredits: (tmdbId: number) => Promise<unknown | null>;
+  /** Loads the film's stored credits (refreshed from TMDB when due) by film id. */
+  getFilmCredits: (filmId: number) => Promise<unknown | null>;
 }) {
   const { filmId, filmTmdbId, getFilmCredits } = args;
   // Credits are tagged with the film they were fetched for so a different film never
@@ -63,7 +64,7 @@ export function useFilmCredits(args: {
     setLoaded({ filmId, credits: null, error: null });
     void (async () => {
       try {
-        const creditsUnknown = await getFilmCredits(filmTmdbId);
+        const creditsUnknown = await getFilmCredits(filmId);
         if (cancelled) return;
         setLoaded({
           filmId,

@@ -43,7 +43,7 @@ const nominations = [
 // Mirrors the screen wiring: the trigger sets the nomination id and the open flag in the
 // same update, and the modal has not been opened before the first click.
 function Harness(props: {
-  getFilmCredits?: (tmdbId: number) => Promise<unknown>;
+  getFilmCredits?: (filmId: number) => Promise<unknown>;
   isCeremonyOpen?: boolean;
   onAddContributor?: (
     nominationId: number,
@@ -113,7 +113,7 @@ describe("<NominationEditModal />", () => {
     const user = userEvent.setup();
     const seen: Array<unknown> = [];
     const getFilmCredits = vi.fn((filmId: number) => {
-      if (filmId === 100) {
+      if (filmId === 10) {
         return Promise.resolve({
           cast: [],
           crew: [
@@ -133,7 +133,7 @@ describe("<NominationEditModal />", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit 1" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(100));
+    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(10));
     await user.click(screen.getByRole("textbox", { name: "Add contributor" }));
     await user.type(screen.getByRole("textbox", { name: "Add contributor" }), "Jane");
     expect(
@@ -147,7 +147,7 @@ describe("<NominationEditModal />", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit 2" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(200));
+    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(20));
     await user.click(screen.getByRole("textbox", { name: "Add contributor" }));
     expect(
       screen.queryByRole("option", {
@@ -179,7 +179,7 @@ describe("<NominationEditModal />", () => {
 
     await user.click(screen.getByRole("button", { name: "Edit 1" }));
     await screen.findByRole("dialog");
-    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(100));
+    await waitFor(() => expect(getFilmCredits).toHaveBeenCalledWith(10));
     const input = screen.getByRole("textbox", { name: "Add contributor" });
     await user.type(input, "Jane");
     await user.click(
