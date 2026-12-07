@@ -8,7 +8,7 @@ import {
   getTmdbImageConfig,
   parseReleaseYear
 } from "../lib/tmdb.js";
-import type { TmdbImageConfig } from "../lib/tmdb.js";
+import type { TmdbImageConfig, TmdbMovieDetails } from "../lib/tmdb.js";
 
 export type SyncTmdbMovieResult = {
   tmdbMovieId: number;
@@ -19,8 +19,9 @@ export type SyncTmdbMovieResult = {
   creditsInserted: number;
 };
 
-function storedCredits(
-  movie: Awaited<ReturnType<typeof fetchTmdbMovieDetailsWithCredits>>,
+/** The `film.tmdb_credits` snapshot of a TMDB movie: what every credits read serves. */
+export function storedCreditsFromMovie(
+  movie: Pick<TmdbMovieDetails, "credits">,
   cfg: TmdbImageConfig | null
 ) {
   return {
@@ -45,6 +46,47 @@ function storedCredits(
       profile_url: cfg
         ? buildTmdbImageUrlFromConfig(cfg, "profile", credit.profile_path, "w185")
         : null
+    }))
+  };
+}
+
+type CachedCredit = {
+  tmdb_id: number;
+  name: string;
+  character?: string | null;
+  order?: number | null;
+  department?: string | null;
+  job?: string | null;
+  credit_id?: string | null;
+  profile_path?: string | null;
+  profile_url?: string | null;
+};
+
+type StoredFilmCredits = ReturnType<typeof storedCreditsFromMovie>;
+
+/** The normalized `film_credit` rows a credits snapshot stands for. */
+function filmCreditRowsFromStored(stored: {
+  cast: CachedCredit[];
+  crew: CachedCredit[];
+}) {
+  return {
+    cast: stored.cast.map((credit) => ({
+      tmdbPersonId: credit.tmdb_id,
+      name: credit.name,
+      profilePath: credit.profile_path ?? null,
+      profileUrl: credit.profile_url ?? null,
+      creditId: credit.credit_id ?? null,
+      character: credit.character ?? null,
+      order: credit.order ?? null
+    })),
+    crew: stored.crew.map((credit) => ({
+      tmdbPersonId: credit.tmdb_id,
+      name: credit.name,
+      profilePath: credit.profile_path ?? null,
+      profileUrl: credit.profile_url ?? null,
+      creditId: credit.credit_id ?? null,
+      department: credit.department ?? null,
+      job: credit.job ?? null
     }))
   };
 }
@@ -85,7 +127,7 @@ async function upsertFilmFromMovie(
     releaseDate: string | null;
     posterPath?: string | null;
     posterUrl?: string | null;
-    credits: ReturnType<typeof storedCredits>;
+    credits: StoredFilmCredits;
   }
 ): Promise<number> {
   const res = await query<{ id: string }>(
@@ -192,18 +234,6 @@ async function replaceFilmCredits(
   return { peopleUpserted, creditsInserted };
 }
 
-type CachedCredit = {
-  tmdb_id: number;
-  name: string;
-  character?: string | null;
-  order?: number | null;
-  department?: string | null;
-  job?: string | null;
-  credit_id?: string | null;
-  profile_path?: string | null;
-  profile_url?: string | null;
-};
-
 function isCachedCredit(value: unknown): value is CachedCredit {
   return (
     typeof value === "object" &&
@@ -248,24 +278,10 @@ export async function ensureTmdbMovieCreditsFromCache(
       throw new AppError("TMDB_UNAVAILABLE", 503, "Film credits are unavailable");
     }
 
-    const cast = stored.cast.map((credit) => ({
-      tmdbPersonId: credit.tmdb_id,
-      name: credit.name,
-      profilePath: credit.profile_path ?? null,
-      profileUrl: credit.profile_url ?? null,
-      creditId: credit.credit_id ?? null,
-      character: credit.character ?? null,
-      order: credit.order ?? null
-    }));
-    const crew = stored.crew.map((credit) => ({
-      tmdbPersonId: credit.tmdb_id,
-      name: credit.name,
-      profilePath: credit.profile_path ?? null,
-      profileUrl: credit.profile_url ?? null,
-      creditId: credit.credit_id ?? null,
-      department: credit.department ?? null,
-      job: credit.job ?? null
-    }));
+    const { cast, crew } = filmCreditRowsFromStored({
+      cast: stored.cast,
+      crew: stored.crew
+    });
     const { rows: existingCredits } = await query<{
       tmdb_id: number;
       credit_type: string;
@@ -325,29 +341,8 @@ export async function persistTmdbMovieData(
   const posterUrl = cfg
     ? buildTmdbImageUrlFromConfig(cfg, "poster", movie.poster_path ?? null, "w500")
     : null;
-  const credits = storedCredits(movie, cfg);
-  const cast = (movie.credits?.cast ?? []).map((credit) => ({
-    tmdbPersonId: credit.id,
-    name: credit.name,
-    profilePath: credit.profile_path ?? null,
-    profileUrl: cfg
-      ? buildTmdbImageUrlFromConfig(cfg, "profile", credit.profile_path, "w185")
-      : null,
-    creditId: credit.credit_id ?? null,
-    character: credit.character ?? null,
-    order: credit.order ?? null
-  }));
-  const crew = (movie.credits?.crew ?? []).map((credit) => ({
-    tmdbPersonId: credit.id,
-    name: credit.name,
-    profilePath: credit.profile_path ?? null,
-    profileUrl: cfg
-      ? buildTmdbImageUrlFromConfig(cfg, "profile", credit.profile_path, "w185")
-      : null,
-    creditId: credit.credit_id ?? null,
-    department: credit.department ?? null,
-    job: credit.job ?? null
-  }));
+  const credits = storedCreditsFromMovie(movie, cfg);
+  const { cast, crew } = filmCreditRowsFromStored(credits);
   const filmId = await upsertFilmFromMovie(client, {
     tmdbMovieId: movie.id,
     title: movie.title,
