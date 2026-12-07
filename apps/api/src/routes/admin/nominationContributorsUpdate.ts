@@ -4,9 +4,8 @@ import type { Pool } from "pg";
 import { AuthedRequest } from "../../auth/middleware.js";
 import { type DbClient, query, runInTransaction } from "../../data/db.js";
 import { insertAdminAudit } from "../../data/repositories/adminAuditRepository.js";
-import { hasDraftsStartedForCeremony } from "../../data/repositories/draftRepository.js";
+import { assertContributorDisplayEditable } from "../../services/nominationContributorLocks.js";
 import { AppError } from "../../errors.js";
-import { assertCeremonyContentEditable } from "../../domain/ceremonyLifecycle.js";
 import {
   adminContributorParams,
   adminContributorUpdateBody
@@ -46,17 +45,7 @@ export function registerAdminNominationContributorsUpdateRoute({
           );
           const meta = metaRows[0];
           if (!meta) throw new AppError("NOT_FOUND", 404, "Nomination not found");
-          if (meta.status !== "ACTIVE") {
-            assertCeremonyContentEditable(meta.status);
-            const draftsStarted = await hasDraftsStartedForCeremony(tx, meta.ceremony_id);
-            if (draftsStarted) {
-              throw new AppError(
-                "DRAFTS_LOCKED",
-                409,
-                "Nominee structural changes are locked after drafts start"
-              );
-            }
-          }
+          await assertContributorDisplayEditable(tx, meta);
 
           if (avatarPersonId !== null) {
             const { rows: peopleRows } = await query<{ id: number }>(
