@@ -66,7 +66,7 @@ export const queryKeys = {
     /** Final results: every contender that scored, and every final roster. */
     scoringContenders: (circuitLeagueId: number) =>
       ["circuitLeagues", "standings", circuitLeagueId, "contenders"] as const,
-    /** Candidate totals and ownership; invalidated with standings on score updates. */
+    /** Candidate totals and ownership; invalidated with standings on score updates and on roster changes. */
     candidates: (circuitLeagueId: number) =>
       ["circuitLeagues", "standings", circuitLeagueId, "candidates"] as const,
     finalRosters: (circuitLeagueId: number) =>

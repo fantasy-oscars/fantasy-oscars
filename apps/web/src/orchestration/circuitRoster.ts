@@ -133,6 +133,10 @@ export function useCircuitRosterOrchestration(input: {
       void queryClient.invalidateQueries({
         queryKey: queryKeys.circuitLeagues.transactions(circuitLeagueId)
       });
+      // Candidates show who holds each one.
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.circuitLeagues.candidates(circuitLeagueId)
+      });
     },
     [queryClient, circuitLeagueId]
   );

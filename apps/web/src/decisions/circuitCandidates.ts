@@ -1,3 +1,4 @@
+import { includesNormalized } from "@fantasy-oscars/shared";
 import type { CircuitCandidate } from "../lib/types";
 
 export type CircuitCandidateSort = "category" | "film" | "performer" | "points" | "team";
@@ -128,16 +129,15 @@ export function filterAndSortCircuitCandidates(
   candidates: readonly CircuitCandidate[],
   filters: CircuitCandidateFilters
 ): CircuitCandidate[] {
-  const query = filters.search.trim().toLowerCase();
   return candidates
     .filter((candidate) => {
       if (filters.category && String(candidate.category.id) !== filters.category)
         return false;
       if (
-        query &&
-        !`${candidate.film.title} ${candidate.performer?.name ?? ""}`
-          .toLowerCase()
-          .includes(query)
+        !includesNormalized(
+          `${candidate.film.title} ${candidate.performer?.name ?? ""}`,
+          filters.search
+        )
       ) {
         return false;
       }

@@ -185,7 +185,7 @@ describe("useCircuitWaiverSocket", () => {
     return () => invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
   }
 
-  it("refreshes results, priority, claims, rosters and transactions on a run", () => {
+  it("refreshes results, priority, claims, rosters, transactions and candidates on a run", () => {
     const invalidated = setup();
     expect(socketModule.io).toHaveBeenCalledTimes(1);
     sockets.current.emitLocal("connect");
@@ -200,7 +200,8 @@ describe("useCircuitWaiverSocket", () => {
         queryKeys.circuitLeagues.waiverResults(4),
         queryKeys.circuitLeagues.claims(4),
         queryKeys.circuitLeagues.rosters(4),
-        queryKeys.circuitLeagues.transactions(4)
+        queryKeys.circuitLeagues.transactions(4),
+        queryKeys.circuitLeagues.candidates(4)
       ].map((k) => JSON.stringify(k))
     );
   });
@@ -209,7 +210,7 @@ describe("useCircuitWaiverSocket", () => {
     const invalidated = setup();
     sockets.current.emitLocal("connect");
     sockets.current.emitLocal("connect");
-    expect(invalidated()).toHaveLength(5);
+    expect(invalidated()).toHaveLength(6);
     cleanup();
     socketModule.io.mockClear();
     setup(false);

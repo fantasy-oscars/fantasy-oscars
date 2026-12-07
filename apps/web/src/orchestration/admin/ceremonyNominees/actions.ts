@@ -113,25 +113,6 @@ export async function patchNominationContributorDisplay(
   );
 }
 
-export async function getFilmCreditsFromTmdb(tmdbId: number) {
-  return fetchJson<{
-    cast: Array<{
-      tmdb_id: number;
-      name: string;
-      character: string | null;
-      order: number | null;
-      profile_url: string | null;
-    }>;
-    crew: Array<{
-      tmdb_id: number;
-      name: string;
-      department: string | null;
-      job: string | null;
-      profile_url: string | null;
-    }>;
-  }>(`/contenders/films/${tmdbId}/credits`, { method: "GET" });
-}
-
 export async function getSavedFilmCredits(filmId: number) {
   return fetchJson<{
     credits: FilmCredits | null;

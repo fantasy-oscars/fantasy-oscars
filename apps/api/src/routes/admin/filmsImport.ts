@@ -10,6 +10,7 @@ import {
   getTmdbImageConfig,
   parseReleaseYear
 } from "../../lib/tmdb.js";
+import { storedCreditsFromMovie } from "../../services/tmdbSync.js";
 import { adminFilmsImportBody } from "@fantasy-oscars/shared/schemas";
 import { parseBody } from "../../utils/validate.js";
 
@@ -69,40 +70,7 @@ export function registerAdminFilmImportRoute(args: { router: Router; client: DbC
                   posterPath,
                   "w500"
                 );
-                const credits = {
-                  cast: Array.isArray(movie.credits?.cast)
-                    ? movie.credits.cast.map((c) => ({
-                        tmdb_id: c.id,
-                        name: c.name,
-                        character: c.character ?? null,
-                        order: c.order ?? null,
-                        credit_id: c.credit_id ?? null,
-                        profile_path: c.profile_path ?? null,
-                        profile_url: buildTmdbImageUrlFromConfig(
-                          cfg,
-                          "profile",
-                          c.profile_path,
-                          "w185"
-                        )
-                      }))
-                    : [],
-                  crew: Array.isArray(movie.credits?.crew)
-                    ? movie.credits.crew.map((c) => ({
-                        tmdb_id: c.id,
-                        name: c.name,
-                        department: c.department ?? null,
-                        job: c.job ?? null,
-                        credit_id: c.credit_id ?? null,
-                        profile_path: c.profile_path ?? null,
-                        profile_url: buildTmdbImageUrlFromConfig(
-                          cfg,
-                          "profile",
-                          c.profile_path,
-                          "w185"
-                        )
-                      }))
-                    : []
-                };
+                const credits = storedCreditsFromMovie(movie, cfg);
                 tmdbHydratedById.set(tmdbId, {
                   title: movie.title,
                   releaseYear,

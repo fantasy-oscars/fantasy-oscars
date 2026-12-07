@@ -1,4 +1,4 @@
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import { AppError } from "../errors.js";
 import {
   fetchTmdbMovieChanges,
@@ -117,10 +117,6 @@ function refreshErrorMessage(error: unknown): string {
   return "Could not refresh film data from TMDB";
 }
 
-function isPool(db: DbClient): db is Pool {
-  return "connect" in db && typeof db.connect === "function";
-}
-
 async function getFilmRow(
   client: DbClient,
   tmdbId: number
@@ -173,165 +169,176 @@ function toCreditsResponse(
   };
 }
 
-async function withFilmLock<T>(
-  db: DbClient,
-  tmdbId: number,
-  operation: (client: PoolClient) => Promise<T>
-): Promise<T> {
-  if (isPool(db)) {
-    return runInTransaction(db, async (client) => {
-      await query(client, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-        `tmdb-film:${tmdbId}`
-      ]);
-      return operation(client);
-    });
-  }
+async function markChecked(
+  pool: Pool,
+  filmId: number,
+  error: string | null
+): Promise<void> {
+  await query(
+    pool,
+    `UPDATE film
+     SET tmdb_last_checked_at = now(), tmdb_last_check_error = $2
+     WHERE id = $1`,
+    [filmId, error]
+  );
+}
 
-  const client = db;
-  await query(client, "SELECT pg_advisory_lock(hashtextextended($1, 0))", [
-    `tmdb-film:${tmdbId}`
-  ]);
+/**
+ * Fetches details, credits and image config from TMDB. Without a cached
+ * snapshot to fall back on, missing image config is tolerated and the credits
+ * are stored without images; with one, it fails the refresh so the cached
+ * snapshot (which has images) keeps being served.
+ */
+async function fetchMovieSnapshot(tmdbId: number, hasCachedSnapshot: boolean) {
+  const movie = await fetchTmdbMovieDetailsWithCredits(tmdbId);
   try {
-    return await operation(client);
-  } finally {
-    await query(client, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", [
+    return { movie, imageConfig: await getTmdbImageConfig() };
+  } catch (error) {
+    if (hasCachedSnapshot) throw error;
+    log({
+      level: "info",
+      msg: "tmdb_image_config_unavailable_credits_stored_without_images",
+      tmdb_id: tmdbId,
+      error: refreshErrorMessage(error)
+    });
+    return { movie, imageConfig: null };
+  }
+}
+
+/**
+ * Stores a fetched snapshot. The advisory lock serializes writers of the same
+ * film across API instances, because replacing `film_credit` rows from two
+ * transactions at once can leave duplicates.
+ */
+async function persistMovieSnapshot(
+  pool: Pool,
+  snapshot: Awaited<ReturnType<typeof fetchMovieSnapshot>>
+): Promise<{ row: FilmCacheRow; credits: StoredCredits }> {
+  const tmdbId = snapshot.movie.id;
+  const row = await runInTransaction(pool, async (tx) => {
+    await query(tx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
       `tmdb-film:${tmdbId}`
     ]);
+    await persistTmdbMovieData(tx, snapshot.movie, snapshot.imageConfig);
+    return getFilmRow(tx, tmdbId);
+  });
+  const credits = parseStoredCredits(row?.tmdb_credits);
+  if (!row || !credits) {
+    throw new AppError("INTERNAL_ERROR", 500, "Failed to store refreshed film data");
+  }
+  return { row, credits };
+}
+
+/**
+ * Database-first read of one film's credits. A snapshot checked within the
+ * last ten minutes is served without calling TMDB. Otherwise TMDB's change
+ * history decides whether to refetch. No TMDB call runs inside a transaction,
+ * and a failed refresh serves the cached snapshot marked stale.
+ */
+async function readOrRefreshFilmCredits(
+  pool: Pool,
+  tmdbId: number,
+  beforeUpstream: (() => void) | undefined
+): Promise<TmdbFilmCredits> {
+  const row = await getFilmRow(pool, tmdbId);
+  const credits = parseStoredCredits(row?.tmdb_credits);
+  const cached = row && credits ? { row, credits } : null;
+  const now = new Date();
+  const lastCheck = asDate(row?.tmdb_last_checked_at ?? null);
+  const lastSync = asDate(row?.tmdb_last_synced_at ?? null);
+  const servedAsIs = () =>
+    cached
+      ? toCreditsResponse(
+          cached.row,
+          cached.credits,
+          Boolean(cached.row.tmdb_last_check_error),
+          cached.row.tmdb_last_check_error
+        )
+      : null;
+
+  if (row && lastCheck && now.getTime() - lastCheck.getTime() < CHECK_INTERVAL_MS) {
+    const fresh = servedAsIs();
+    if (fresh) return fresh;
+    if (row.tmdb_last_check_error) {
+      throw new AppError("TMDB_UNAVAILABLE", 503, row.tmdb_last_check_error);
+    }
+  }
+
+  // A caller over its own TMDB budget still gets whatever is cached.
+  try {
+    beforeUpstream?.();
+  } catch (error) {
+    const fallback = servedAsIs();
+    if (fallback) return fallback;
+    throw error;
+  }
+
+  try {
+    if (
+      cached &&
+      lastSync &&
+      now.getTime() - lastSync.getTime() <= CHANGE_HISTORY_MAX_AGE_MS
+    ) {
+      const changes = await fetchTmdbMovieChanges(
+        tmdbId,
+        toDateString(lastSync),
+        toDateString(now)
+      );
+      if (!hasChangesAfter(changes, lastSync)) {
+        await markChecked(pool, cached.row.id, null);
+        return toCreditsResponse(cached.row, cached.credits, false, null);
+      }
+    }
+    const snapshot = await fetchMovieSnapshot(tmdbId, cached !== null);
+    const stored = await persistMovieSnapshot(pool, snapshot);
+    return toCreditsResponse(stored.row, stored.credits, false, null);
+  } catch (error) {
+    if (!cached) throw error;
+    const message = refreshErrorMessage(error);
+    await markChecked(pool, cached.row.id, message);
+    log({
+      level: "info",
+      msg: "tmdb_refresh_failed_using_cached_credits",
+      tmdb_id: tmdbId,
+      error: message
+    });
+    return toCreditsResponse(cached.row, cached.credits, true, message);
   }
 }
 
-async function readOrRefreshFilmCredits(
-  db: DbClient,
-  tmdbId: number
+// Concurrent reads of the same film in this process share one refresh.
+const inFlight = new Map<number, Promise<TmdbFilmCredits>>();
+
+export function getTmdbFilmCredits(
+  pool: Pool,
+  tmdbId: number,
+  options: { beforeUpstream?: () => void } = {}
 ): Promise<TmdbFilmCredits> {
-  return withFilmLock(db, tmdbId, async (client) => {
-    let row = await getFilmRow(client, tmdbId);
-    const credits = parseStoredCredits(row?.tmdb_credits);
-    const now = new Date();
-    const lastAttempt = asDate(row?.tmdb_last_checked_at ?? null);
-    const lastSync = asDate(row?.tmdb_last_synced_at ?? null);
-
-    if (row && lastAttempt && now.getTime() - lastAttempt.getTime() < CHECK_INTERVAL_MS) {
-      if (credits) {
-        return toCreditsResponse(
-          row,
-          credits,
-          Boolean(row.tmdb_last_check_error),
-          row.tmdb_last_check_error
-        );
-      }
-      if (row.tmdb_last_check_error) {
-        throw new AppError("TMDB_UNAVAILABLE", 503, row.tmdb_last_check_error);
-      }
-    }
-
-    let refreshRequired = !row || !credits || !lastSync;
-    if (row && credits && lastSync) {
-      if (now.getTime() - lastSync.getTime() > CHANGE_HISTORY_MAX_AGE_MS) {
-        refreshRequired = true;
-      } else {
-        try {
-          const changes = await fetchTmdbMovieChanges(
-            tmdbId,
-            toDateString(lastSync),
-            toDateString(now)
-          );
-          refreshRequired = hasChangesAfter(changes, lastSync);
-        } catch (error) {
-          const message = refreshErrorMessage(error);
-          await query(
-            client,
-            `UPDATE film
-             SET tmdb_last_checked_at = now(), tmdb_last_check_error = $2
-             WHERE id = $1`,
-            [row.id, message]
-          );
-          log({
-            level: "info",
-            msg: "tmdb_change_check_failed_using_cached_credits",
-            tmdb_id: tmdbId,
-            error: message
-          });
-          return toCreditsResponse(row, credits, true, message);
-        }
-      }
-    }
-
-    if (!refreshRequired && row && credits) {
-      await query(
-        client,
-        `UPDATE film
-         SET tmdb_last_checked_at = now(), tmdb_last_check_error = NULL
-         WHERE id = $1`,
-        [row.id]
-      );
-      return toCreditsResponse(row, credits, false, null);
-    }
-
-    try {
-      const movie = await fetchTmdbMovieDetailsWithCredits(tmdbId);
-      let imageConfig: Awaited<ReturnType<typeof getTmdbImageConfig>> | null = null;
-      try {
-        imageConfig = await getTmdbImageConfig();
-      } catch (error) {
-        log({
-          level: "info",
-          msg: "tmdb_image_config_unavailable_credits_stored_without_images",
-          tmdb_id: tmdbId,
-          error: refreshErrorMessage(error)
-        });
-      }
-      await persistTmdbMovieData(client, movie, imageConfig);
-      row = await getFilmRow(client, tmdbId);
-      const refreshedCredits = parseStoredCredits(row?.tmdb_credits);
-      if (!row || !refreshedCredits) {
-        throw new AppError("INTERNAL_ERROR", 500, "Failed to store refreshed film data");
-      }
-      return toCreditsResponse(row, refreshedCredits, false, null);
-    } catch (error) {
-      if (!row || !credits) throw error;
-      const message = refreshErrorMessage(error);
-      await query(
-        client,
-        `UPDATE film
-         SET tmdb_last_checked_at = now(), tmdb_last_check_error = $2
-         WHERE id = $1`,
-        [row.id, message]
-      );
-      log({
-        level: "info",
-        msg: "tmdb_refresh_failed_using_cached_credits",
-        tmdb_id: tmdbId,
-        error: message
-      });
-      return toCreditsResponse(row, credits, true, message);
-    }
-  });
-}
-
-export async function getTmdbFilmCredits(
-  db: DbClient,
-  tmdbId: number
-): Promise<TmdbFilmCredits> {
-  return readOrRefreshFilmCredits(db, tmdbId);
+  const pending = inFlight.get(tmdbId);
+  if (pending) return pending;
+  const request = readOrRefreshFilmCredits(pool, tmdbId, options.beforeUpstream).finally(
+    () => inFlight.delete(tmdbId)
+  );
+  inFlight.set(tmdbId, request);
+  return request;
 }
 
 export async function getAdminFilmCredits(
-  db: DbClient,
+  pool: Pool,
   filmId: number
 ): Promise<{ credits: unknown | null; stale: boolean; refresh_error: string | null }> {
   const { rows } = await query<{
     tmdb_id: number | null;
     tmdb_credits: unknown | null;
-  }>(db, `SELECT tmdb_id::int, tmdb_credits FROM film WHERE id = $1`, [filmId]);
+  }>(pool, `SELECT tmdb_id::int, tmdb_credits FROM film WHERE id = $1`, [filmId]);
   const film = rows[0];
   if (!film) return { credits: null, stale: false, refresh_error: null };
   if (!film.tmdb_id) {
     return { credits: film.tmdb_credits, stale: false, refresh_error: null };
   }
-  const result = await getTmdbFilmCredits(db, Number(film.tmdb_id));
+  const result = await getTmdbFilmCredits(pool, Number(film.tmdb_id));
   const { rows: refreshedRows } = await query<{ tmdb_credits: unknown | null }>(
-    db,
+    pool,
     `SELECT tmdb_credits FROM film WHERE id = $1`,
     [filmId]
   );

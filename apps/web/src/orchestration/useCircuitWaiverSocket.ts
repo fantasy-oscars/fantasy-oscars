@@ -29,7 +29,8 @@ export function useCircuitWaiverSocket(args: {
         queryKeys.circuitLeagues.waiverResults(circuitLeagueId),
         queryKeys.circuitLeagues.claims(circuitLeagueId),
         queryKeys.circuitLeagues.rosters(circuitLeagueId),
-        queryKeys.circuitLeagues.transactions(circuitLeagueId)
+        queryKeys.circuitLeagues.transactions(circuitLeagueId),
+        queryKeys.circuitLeagues.candidates(circuitLeagueId)
       ]) {
         void queryClient.invalidateQueries({ queryKey });
       }

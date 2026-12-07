@@ -5,7 +5,7 @@ import {
   searchTmdbMovies
 } from "../lib/tmdb.js";
 import { registerCache, TtlCache } from "../utils/ttlCache.js";
-import type { DbClient } from "../data/db.js";
+import type { Pool } from "pg";
 import { getTmdbFilmCredits } from "./tmdbFilmCache.js";
 
 // Player-facing TMDB reads for picking contenders. Each search is one upstream
@@ -75,8 +75,9 @@ export async function searchContenderFilms(
 }
 
 export async function getContenderFilmCredits(
-  db: DbClient,
-  tmdbId: number
+  pool: Pool,
+  tmdbId: number,
+  options: { beforeUpstream?: () => void } = {}
 ): Promise<ContenderFilmCredits> {
-  return getTmdbFilmCredits(db, tmdbId);
+  return getTmdbFilmCredits(pool, tmdbId, options);
 }

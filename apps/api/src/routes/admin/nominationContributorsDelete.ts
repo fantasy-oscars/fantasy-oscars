@@ -4,11 +4,9 @@ import type { Pool } from "pg";
 import { AuthedRequest } from "../../auth/middleware.js";
 import { type DbClient, query, runInTransaction } from "../../data/db.js";
 import { insertAdminAudit } from "../../data/repositories/adminAuditRepository.js";
-import { hasActingCircuitMappingForCategoryEdition } from "../../data/repositories/circuitRepository.js";
 import { rebuildCircuitScoresAfterWrite } from "../../services/circuit/circuitScoring.js";
-import { hasDraftsStartedForCeremony } from "../../data/repositories/draftRepository.js";
+import { assertContributorAssociationsEditable } from "../../services/nominationContributorLocks.js";
 import { AppError } from "../../errors.js";
-import { assertCeremonyContentEditable } from "../../domain/ceremonyLifecycle.js";
 import { adminContributorParams } from "@fantasy-oscars/shared/schemas";
 import { parseParams } from "../../utils/validate.js";
 
@@ -46,30 +44,7 @@ export function registerAdminNominationContributorsDeleteRoute({
           );
           const meta = metaRows[0];
           if (!meta) throw new AppError("NOT_FOUND", 404, "Nomination not found");
-          if (meta.status === "ACTIVE") {
-            if (
-              await hasActingCircuitMappingForCategoryEdition(
-                tx,
-                meta.category_edition_id
-              )
-            ) {
-              throw new AppError(
-                "CEREMONY_CONTENT_LOCKED",
-                409,
-                "Contributor changes can affect Circuit scoring for this category"
-              );
-            }
-          } else {
-            assertCeremonyContentEditable(meta.status);
-            const draftsStarted = await hasDraftsStartedForCeremony(tx, meta.ceremony_id);
-            if (draftsStarted) {
-              throw new AppError(
-                "DRAFTS_LOCKED",
-                409,
-                "Nominee structural changes are locked after drafts start"
-              );
-            }
-          }
+          await assertContributorAssociationsEditable(tx, meta);
 
           const { rowCount } = await query(
             tx,

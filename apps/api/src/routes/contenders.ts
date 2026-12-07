@@ -12,6 +12,7 @@ import {
   searchContenderFilms
 } from "../services/contenderSearch.js";
 import { createRateLimitGuard } from "../utils/rateLimitMiddleware.js";
+import { SlidingWindowRateLimiter, registerLimiter } from "../utils/rateLimiter.js";
 import { parseBody, parseParams, parseQuery } from "../utils/validate.js";
 import {
   contenderFilmParam,
@@ -78,6 +79,14 @@ export function createContendersRouter(client: Pool, authSecret: string): Router
     }
   );
 
+  // Credits served from the database snapshot are not limited; a read that has
+  // to call TMDB spends the user's budget, so one player cannot drain the
+  // shared upstream limit by walking film ids.
+  const creditsUpstreamLimit = new SlidingWindowRateLimiter({
+    windowMs: CONTENDER_RATE_LIMITS.windowMs,
+    max: CONTENDER_RATE_LIMITS.perUser
+  });
+  registerLimiter(creditsUpstreamLimit);
   router.get(
     "/films/:tmdbId/credits",
     requireAuth(authSecret),
@@ -85,7 +94,15 @@ export function createContendersRouter(client: Pool, authSecret: string): Router
     async (req: AuthedRequest, res, next) => {
       try {
         const { tmdbId } = parseParams(contenderFilmParam, req.params);
-        return res.status(200).json(await getContenderFilmCredits(client, tmdbId));
+        const userKey = `user:${String(req.auth?.sub ?? "")}`;
+        const credits = await getContenderFilmCredits(client, tmdbId, {
+          beforeUpstream: () => {
+            if (!creditsUpstreamLimit.allow(userKey)) {
+              throw new AppError("RATE_LIMITED", 429, "Too many requests");
+            }
+          }
+        });
+        return res.status(200).json(credits);
       } catch (err) {
         next(err);
       }
