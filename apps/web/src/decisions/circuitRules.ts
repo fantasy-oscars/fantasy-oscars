@@ -14,7 +14,7 @@ export const OWNERSHIP_INSTANT_RULE =
   "A nomination or a win is scored for whoever owns the contender at midnight Pacific (00:00 America/Los_Angeles) at the start of the day the announcement is made. Nominations and wins announced on the same day share that moment. Drops made later that day do not take back points already earned, and picks added after that moment do not score for that day.";
 
 export const WINDOW_RULE =
-  "Free agency closes at the same moment, when a scoring day opens a waiver window, and reopens at midnight Pacific after the window’s last day. A window covers the scoring day and the two days after it; a scoring day inside an open window extends it, and consecutive scoring days share one window. While a window is open, players file ranked waiver claims instead of adding free agents, and the claims run when the window ends. Dropping a contender is allowed at any time. There is no window after the season’s last scoring day.";
+  "Free agency closes at the same moment, when a scoring day opens a waiver window, and reopens at midnight Pacific after the window’s last day. A window covers the scoring day and the day after it; a scoring day inside an open window, or on the day it would close, extends it, and consecutive scoring days share one window. While a window is open, players file ranked waiver claims instead of adding free agents, and the claims run when the window ends. Dropping a contender is allowed at any time. There is no window after the season’s last scoring day.";
 
 export type RulesCeremony = { name: string; datesLabel: string };
 

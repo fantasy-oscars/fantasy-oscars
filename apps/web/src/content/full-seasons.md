@@ -35,7 +35,7 @@ Once the draft is complete, the season is in progress. You can see your roster, 
 
 **Free agency.** Any contender nobody owns is a free agent. You can add one whenever no waiver window is open, as long as you have room on your roster and the category has room. If your roster is full, you pick someone to drop in the same move. You can drop any pick at any time.
 
-**Waiver windows.** When a scoring day arrives, free agency closes and a waiver window opens, so nobody can grab a free agent the moment the news breaks. Windows are set by the events' dates and are shown on the waivers page. A window covers the scoring day and the two days after it. If another scoring day falls inside an open window, the window stretches to cover it, and consecutive scoring days share one window. Free agency reopens at midnight Pacific after the window's last day. Dropping is always allowed.
+**Waiver windows.** When a scoring day arrives, free agency closes and a waiver window opens, so nobody can grab a free agent the moment the news breaks. Windows are set by the events' dates and are shown on the waivers page. A window covers the scoring day and the day after it. If another scoring day falls inside an open window, or on the day it would close, the window stretches to cover it, and consecutive scoring days share one window. Free agency reopens at midnight Pacific after the window's last day. Dropping is always allowed.
 
 While a window is open you file waiver claims instead. A claim names the contender you want. It can also name a pick to drop, which happens only if the claim wins. You rank your claims, and you can reorder, edit or withdraw them until the window ends.
 

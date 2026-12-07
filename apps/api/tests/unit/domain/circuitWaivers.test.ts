@@ -279,11 +279,11 @@ describe("dueWaiverWindows", () => {
     ]);
   });
 
-  it("resolves a cancelled window's claims three days after its start", () => {
+  it("resolves a cancelled window's claims two days after its start", () => {
     const pending = { ...base, windows: [], pendingClaimStarts: ["2026-12-04"] };
-    expect(dueWaiverWindows({ ...pending, now: instantOfDay("2026-12-06") })).toEqual([]);
-    expect(dueWaiverWindows({ ...pending, now: instantOfDay("2026-12-07") })).toEqual([
-      { starts_on: "2026-12-04", ends_on: "2026-12-06", resolves_on: "2026-12-07" }
+    expect(dueWaiverWindows({ ...pending, now: instantOfDay("2026-12-05") })).toEqual([]);
+    expect(dueWaiverWindows({ ...pending, now: instantOfDay("2026-12-06") })).toEqual([
+      { starts_on: "2026-12-04", ends_on: "2026-12-05", resolves_on: "2026-12-06" }
     ]);
   });
 });

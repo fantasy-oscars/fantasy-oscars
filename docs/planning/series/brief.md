@@ -343,7 +343,7 @@ The chip is associated with the original missed pick. Earlier original pick posi
 Waiver windows are organized around scoring events:
 
 - A waiver window begins on the scoring-event day.
-- It ends two days later, or one day after the last day in a consecutive block of scoring events, whichever is later.
+- It ends one full day after the scoring-event day, or one day after the last day in a consecutive block of scoring events.
 - All waivers resolve at midnight Pacific time.
 - After resolution, free agency is open until the next waiver block.
 - Scoring event dates are treated as whole days; exact event start/end times are not required.

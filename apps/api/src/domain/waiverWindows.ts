@@ -40,9 +40,10 @@ export function addDays(day: string, n: number): string {
  * The waiver windows for a set of scoring days (any order, repeats allowed).
  *
  * - Consecutive scoring days form a block `[D, L]`; the block opens a window
- *   covering `D` through `max(D + 2, L + 1)`.
- * - A block that starts inside an open window extends it to the later of its
- *   current end and the block's own end, so windows never overlap.
+ *   covering `D` through `L + 1`: the block plus one full day after it.
+ * - A block that starts inside an open window, or on the day it resolves,
+ *   extends it to the later of its current end and the block's own end, so
+ *   windows never overlap or run back to back.
  * - The window resolves at 00:00 America/Los_Angeles after its last day.
  * - The final scoring day opens and extends no window: there is no window
  *   after the final occasion.
@@ -63,9 +64,9 @@ export function waiverWindows(scoringDays: Iterable<string>): WaiverWindow[] {
 
   const windows: Array<{ start: number; end: number; days: number[] }> = [];
   for (const block of blocks) {
-    const blockEnd = Math.max(block.start + 2, block.days[block.days.length - 1]! + 1);
+    const blockEnd = block.days[block.days.length - 1]! + 1;
     const open = windows[windows.length - 1];
-    if (open && block.start <= open.end) {
+    if (open && block.start <= open.end + 1) {
       open.end = Math.max(open.end, blockEnd);
       open.days.push(...block.days);
     } else {

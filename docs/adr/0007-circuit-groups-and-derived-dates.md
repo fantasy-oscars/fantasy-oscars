@@ -34,7 +34,7 @@ The Circuit editor's Schedule tab shows the add/drop windows a Circuit would hav
 
 `waiverWindows` in `apps/api/src/domain/waiverWindows.ts` is the pure function section 9 describes. It takes scoring days and returns windows with their first and last covered day, resolution day and the scoring days that opened or extended them. Where section 9 left a choice, it decides:
 
-- consecutive scoring days form a block first, and a block that starts inside an open window extends it to the later of the two ends, so windows never overlap;
+- consecutive scoring days form a block first, and a block that starts inside an open window, or on the day it resolves, extends it to the later of the two ends, so windows never overlap or run back to back;
 - the final scoring day opens and extends no window.
 
 The Circuit admin detail returns `waiver_windows` computed from every associated ceremony's occasions, as if every ceremony were enabled. `series-08-waivers` calls the same function with a league's enabled occasions.

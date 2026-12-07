@@ -47,7 +47,7 @@ const CRITICS_NOMINATIONS = "2040-12-10";
 const CRITICS_WIN = "2041-01-08";
 const GUILD_NOMINATIONS_AS_ENTERED = "2041-01-15";
 const GUILD_NOMINATIONS = "2041-01-22";
-const OSCARS_NOMINATIONS = "2041-01-24";
+const OSCARS_NOMINATIONS = "2041-01-23";
 const GUILD_WIN = "2041-02-20";
 const OSCARS_WIN = "2041-03-03";
 
@@ -448,7 +448,7 @@ describe("a simulated Circuit season", () => {
     expect(await ledger(leagueA)).toEqual(criticsNominationRows("A"));
     expect(await ledger(leagueB)).toEqual(criticsNominationRows("B"));
 
-    // --- The first waiver window (Dec 10-12). P6 is claimed by s2 with the
+    // --- The first waiver window (Dec 10-11). P6 is claimed by s2 with the
     // chip and by s3; P7 by s3 and s1; s3's second and third claims share the
     // drop of P5.
     await clock.set(at("2040-12-11", 12));
@@ -560,7 +560,8 @@ describe("a simulated Circuit season", () => {
       [s3.username]: ["P2", "P3"]
     });
 
-    // --- Guild and Oscars nominations, then the window covering both.
+    // --- Guild and Oscars nominations on consecutive days, then the window
+    // covering both.
     await clock.set(at(GUILD_NOMINATIONS, 9));
     const guildNominations = new Map<number, number>();
     for (const i of [2, 3, 7]) guildNominations.set(i, await nominate(guild, films[i]!));
@@ -631,7 +632,7 @@ describe("a simulated Circuit season", () => {
     // - Critics win (Jan 8): P1, s1.
     // - Guild nominations (Jan 22, corrected): P2 and P3 are s3's; P7 was
     //   dropped on Jan 16 and scores for no one.
-    // - Oscars nominations (Jan 24): s1 P1; s3 P2, P3; s2 P6. P5 is a free
+    // - Oscars nominations (Jan 23): s1 P1; s3 P2, P3; s2 P6. P5 is a free
     //   agent since s3 dropped it in the waiver run.
     // - Guild win (Feb 20): P3, s3. Oscars win (Mar 3): P2, s3.
     // P2 scores 1 for s2, who held it in December, and 4 for s3 after it.

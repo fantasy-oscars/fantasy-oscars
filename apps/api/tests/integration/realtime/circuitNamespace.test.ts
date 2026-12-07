@@ -459,7 +459,7 @@ describe("circuits namespace", () => {
       ceremony_ids: [ceremony.id]
     });
     expect(message.waiver_windows).toEqual([
-      expect.objectContaining({ starts_on: "2026-12-07", ends_on: "2026-12-09" })
+      expect.objectContaining({ starts_on: "2026-12-07", ends_on: "2026-12-08" })
     ]);
 
     // waitForEvent returns the first matching event already heard.
@@ -468,7 +468,7 @@ describe("circuits namespace", () => {
     expect((await setDate("2026-12-20")).status).toBe(200);
     [message] = (await heard) as [Record<string, unknown>];
     expect(message.waiver_windows).toEqual([
-      expect.objectContaining({ starts_on: "2026-12-20", ends_on: "2026-12-22" })
+      expect.objectContaining({ starts_on: "2026-12-20", ends_on: "2026-12-21" })
     ]);
 
     const status = waitForEvent(inA, "circuit:status");

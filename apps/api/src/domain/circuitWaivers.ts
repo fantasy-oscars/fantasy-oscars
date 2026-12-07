@@ -147,7 +147,7 @@ export type DueWaiverWindow = { starts_on: string; ends_on: string; resolves_on:
  *
  * Claims keep the window they were filed in (question 5). Pending claims
  * keyed to a day that no longer starts a window resolve with the window
- * that now covers that day or, when none does, three days after it, the
+ * that now covers that day or, when none does, two days after it, the
  * resolution of the shortest window.
  */
 export function dueWaiverWindows(input: {
@@ -176,7 +176,7 @@ export function dueWaiverWindows(input: {
   for (const key of input.pendingClaimStarts) {
     if (starts.has(key) || due.has(key)) continue;
     const covering = windows.find((w) => w.starts_on <= key && key <= w.ends_on);
-    const ends_on = covering ? covering.ends_on : addDays(key, 2);
+    const ends_on = covering ? covering.ends_on : addDays(key, 1);
     const resolves_on = addDays(ends_on, 1);
     if (passed(resolves_on)) due.set(key, { starts_on: key, ends_on, resolves_on });
   }

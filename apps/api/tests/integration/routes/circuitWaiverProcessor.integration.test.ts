@@ -41,10 +41,10 @@ const HOUR_MS = 60 * 60 * 1000;
 
 type User = { id: number; username: string };
 
-// Two waiver windows: Dec 4-6 (resolves Dec 7) and Dec 10-12 (resolves
-// Dec 13). The ceremonies' results, in March, are the later occasions.
-const W1 = { starts_on: "2026-12-04", ends_on: "2026-12-06", resolves_on: "2026-12-07" };
-const W2 = { starts_on: "2026-12-10", ends_on: "2026-12-12", resolves_on: "2026-12-13" };
+// Two waiver windows: Dec 4-5 (resolves Dec 6) and Dec 10-11 (resolves
+// Dec 12). The ceremonies' results, in March, are the later occasions.
+const W1 = { starts_on: "2026-12-04", ends_on: "2026-12-05", resolves_on: "2026-12-06" };
+const W2 = { starts_on: "2026-12-10", ends_on: "2026-12-11", resolves_on: "2026-12-12" };
 const IN_W1 = new Date(instantOfDay("2026-12-05").getTime() + 12 * HOUR_MS);
 const AFTER_W1 = new Date(instantOfDay(W1.resolves_on).getTime() + 60_000);
 const BEFORE_W1 = new Date("2026-12-01T20:00:00Z");

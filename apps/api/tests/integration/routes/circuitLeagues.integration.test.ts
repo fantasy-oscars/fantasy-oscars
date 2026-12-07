@@ -429,20 +429,20 @@ describe("circuit leagues", () => {
       expect((all.body as Detail).waiver_windows).toEqual([
         {
           starts_on: "2027-01-05",
-          ends_on: "2027-01-07",
-          resolves_on: "2027-01-08",
+          ends_on: "2027-01-06",
+          resolves_on: "2027-01-07",
           scoring_days: ["2027-01-05"]
         },
         {
           starts_on: "2027-01-20",
-          ends_on: "2027-01-22",
-          resolves_on: "2027-01-23",
+          ends_on: "2027-01-21",
+          resolves_on: "2027-01-22",
           scoring_days: ["2027-01-20"]
         },
         {
           starts_on: "2027-02-10",
-          ends_on: "2027-02-12",
-          resolves_on: "2027-02-13",
+          ends_on: "2027-02-11",
+          resolves_on: "2027-02-12",
           scoring_days: ["2027-02-10"]
         }
       ]);
