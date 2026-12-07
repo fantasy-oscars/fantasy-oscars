@@ -397,6 +397,70 @@ describe("contender search", () => {
       expect(upstreamCalls("/movie/238")).toBe(1);
     });
 
+    it("serves cached credits as stale when storing a refreshed snapshot fails", async () => {
+      const token = await memberToken();
+      const first = await credits(token, 238);
+      expect(first.status).toBe(200);
+      await db.pool.query(
+        `UPDATE film
+         SET tmdb_last_checked_at = now() - interval '11 minutes'
+         WHERE tmdb_id = 238`
+      );
+      const changeTime = new Date().toISOString();
+      handler = (url) =>
+        url.pathname === "/3/movie/238/changes"
+          ? Response.json({
+              changes: [{ key: "credits", items: [{ time: changeTime }] }]
+            })
+          : url.pathname === "/3/movie/238"
+            ? // A person without a name violates person.full_name NOT NULL.
+              Response.json({
+                ...movieWithCredits,
+                credits: { cast: [{ id: 1, name: null }], crew: [] }
+              })
+            : new Response(UPSTREAM_TEXT, { status: 404 });
+
+      const cached = await credits(token, 238);
+      expect(cached.status).toBe(200);
+      expect(cached.body.stale).toBe(true);
+      expect(cached.body.cast).toEqual(first.body.cast);
+      const { rows } = await db.pool.query<{ tmdb_last_check_error: string | null }>(
+        `SELECT tmdb_last_check_error FROM film WHERE tmdb_id = 238`
+      );
+      expect(rows[0]?.tmdb_last_check_error).toBe(cached.body.refresh_error);
+    });
+
+    it("limits each user's credits reads that have to call TMDB", async () => {
+      handler = (url) => {
+        const match = /^\/3\/movie\/(\d+)$/.exec(url.pathname);
+        if (!match) return new Response(UPSTREAM_TEXT, { status: 404 });
+        return Response.json({ ...movieWithCredits, id: Number(match[1]) });
+      };
+      const token = await memberToken();
+      expect((await credits(token, 238)).status).toBe(200);
+      for (let i = 1; i < CONTENDER_RATE_LIMITS.perUser; i += 1) {
+        expect((await credits(token, 500_000 + i)).status).toBe(200);
+      }
+
+      const limited = await credits(token, 600_000);
+      expect(limited.status).toBe(429);
+      expect(upstreamCalls("/movie/600000")).toBe(0);
+
+      // Over budget, a film already in the database is still served as stored.
+      await db.pool.query(
+        `UPDATE film
+         SET tmdb_last_checked_at = now() - interval '11 minutes'
+         WHERE tmdb_id = 238`
+      );
+      const cached = await credits(token, 238);
+      expect(cached.status).toBe(200);
+      expect(cached.body.stale).toBe(false);
+      expect(upstreamCalls("/movie/238/changes")).toBe(0);
+
+      // Another user has their own budget.
+      expect((await credits(await memberToken(), 600_000)).status).toBe(200);
+    });
+
     it("maps a TMDB error to 502 without upstream text", async () => {
       const token = await memberToken();
       handler = () => new Response(UPSTREAM_TEXT, { status: 500 });
