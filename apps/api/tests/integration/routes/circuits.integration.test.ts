@@ -1271,9 +1271,9 @@ describe("circuit admin and public routes", () => {
         [undated.id, null]
       ]);
       expect(detail.waiver_windows.map((w) => [w.starts_on, w.ends_on])).toEqual([
-        ["2026-12-07", "2026-12-09"],
-        ["2027-01-10", "2027-01-12"],
-        ["2027-01-21", "2027-01-23"]
+        ["2026-12-07", "2026-12-08"],
+        ["2027-01-10", "2027-01-11"],
+        ["2027-01-21", "2027-01-22"]
       ]);
     });
 
@@ -1478,13 +1478,13 @@ describe("circuit admin and public routes", () => {
 
       expect((await nominationsOn("2026-12-07")).status).toBe(200);
       expect((await windowsOf()).map((w) => [w.starts_on, w.ends_on])).toEqual([
-        ["2026-12-07", "2026-12-09"]
+        ["2026-12-07", "2026-12-08"]
       ]);
       events = [];
 
       expect((await nominationsOn("2026-12-20")).status).toBe(200);
       expect((await windowsOf()).map((w) => [w.starts_on, w.ends_on])).toEqual([
-        ["2026-12-20", "2026-12-22"]
+        ["2026-12-20", "2026-12-21"]
       ]);
       expect(events).toEqual([
         {
@@ -1495,7 +1495,7 @@ describe("circuit admin and public routes", () => {
             reason: "update_ceremony_dates",
             ceremony_ids: [ceremony.id],
             waiver_windows: [
-              expect.objectContaining({ starts_on: "2026-12-20", ends_on: "2026-12-22" })
+              expect.objectContaining({ starts_on: "2026-12-20", ends_on: "2026-12-21" })
             ]
           })
         }

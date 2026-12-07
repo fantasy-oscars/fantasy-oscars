@@ -141,8 +141,8 @@ A win matches the same way through `ceremony_winner`. One selection scores **at 
 
 - a window opens on a scoring day `D`;
 - consecutive scoring days form a block `[D, L]`;
-- the window covers `D` through `max(D + 2, L + 1)`;
-- a scoring day that falls inside an open window extends it to cover `max(current end, day + 2)`;
+- the window covers `D` through `L + 1`, so one full day after the block's last scoring day;
+- a scoring day that falls inside an open window, or on the day it resolves, extends it to cover `max(current end, day + 1)`;
 - the window resolves at 00:00 America/Los_Angeles after its last day;
 - there is no window after the league's final occasion.
 

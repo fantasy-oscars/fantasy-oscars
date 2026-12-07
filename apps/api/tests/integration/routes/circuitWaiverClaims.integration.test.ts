@@ -191,8 +191,8 @@ describe("circuit waiver claims", () => {
   const today = () => resultsDateOf(new Date())!;
 
   async function openWindowToday() {
-    // Nominations today (Pacific) open a window over today and the next two
-    // days; the ceremony, far off, is the final occasion.
+    // Nominations today (Pacific) open a window over today and the next
+    // day; the ceremony, far off, is the final occasion.
     await db.pool.query(
       `UPDATE ceremony SET nominations_on = $2::date, starts_at = $3 WHERE id = $1`,
       [ceremonyId, today(), new Date(Date.now() + 60 * DAY_MS)]

@@ -33,27 +33,30 @@ const span = (w: { starts_on: string; ends_on: string; resolves_on: string }) =>
 ];
 
 describe("waiverWindows", () => {
-  it("reproduces the ten 2026–27 windows of the plan", () => {
+  it("derives nine 2026–27 windows", () => {
     expect(waiverWindows(SEASON_2026_27).map(span)).toEqual([
-      ["2026-12-04", "2026-12-06", "2026-12-07"],
-      ["2026-12-07", "2026-12-09", "2026-12-10"],
-      ["2027-01-03", "2027-01-05", "2027-01-06"],
-      ["2027-01-06", "2027-01-09", "2027-01-10"],
-      ["2027-01-10", "2027-01-12", "2027-01-13"],
-      ["2027-01-19", "2027-01-23", "2027-01-24"],
-      ["2027-01-30", "2027-02-01", "2027-02-02"],
-      ["2027-02-13", "2027-02-15", "2027-02-16"],
-      ["2027-02-21", "2027-02-23", "2027-02-24"],
+      // Friday's window resolves at midnight Sunday, a day clear of Monday's.
+      ["2026-12-04", "2026-12-05", "2026-12-06"],
+      ["2026-12-07", "2026-12-08", "2026-12-09"],
+      ["2027-01-03", "2027-01-04", "2027-01-05"],
+      // The Globes ceremony lands the day the Jan 6–8 block's window
+      // resolves, and extends it.
+      ["2027-01-06", "2027-01-11", "2027-01-12"],
+      // Oscar nominations land the day BAFTA's window resolves, and extend it.
+      ["2027-01-19", "2027-01-22", "2027-01-23"],
+      ["2027-01-30", "2027-01-31", "2027-02-01"],
+      ["2027-02-13", "2027-02-14", "2027-02-15"],
+      ["2027-02-21", "2027-02-22", "2027-02-23"],
       ["2027-02-27", "2027-03-01", "2027-03-02"]
     ]);
   });
 
-  it("opens a window on a lone scoring day covering it and the next two days", () => {
+  it("opens a window on a lone scoring day covering it and the next day", () => {
     expect(waiverWindows(["2027-01-03", "2027-02-01"])).toEqual([
       {
         starts_on: "2027-01-03",
-        ends_on: "2027-01-05",
-        resolves_on: "2027-01-06",
+        ends_on: "2027-01-04",
+        resolves_on: "2027-01-05",
         scoring_days: ["2027-01-03"]
       }
     ]);
@@ -73,26 +76,42 @@ describe("waiverWindows", () => {
       resolves_on: "2027-01-11",
       scoring_days: ["2027-01-06", "2027-01-07", "2027-01-08", "2027-01-09"]
     });
-    // A two-day block still gets the two days after its first day.
     expect(waiverWindows(["2027-01-06", "2027-01-07", "2027-03-14"]).map(span)).toEqual([
       ["2027-01-06", "2027-01-08", "2027-01-09"]
     ]);
   });
 
   it("extends an open window when a scoring day falls inside it", () => {
-    const [merged] = waiverWindows(["2027-01-19", "2027-01-21", "2027-03-14"]);
+    // A two-day block opens Jan 6–8; Jan 8 lands inside it.
+    const [merged] = waiverWindows([
+      "2027-01-06",
+      "2027-01-07",
+      "2027-01-08",
+      "2027-03-14"
+    ]);
     expect(merged).toEqual({
-      starts_on: "2027-01-19",
-      ends_on: "2027-01-23",
-      resolves_on: "2027-01-24",
-      scoring_days: ["2027-01-19", "2027-01-21"]
+      starts_on: "2027-01-06",
+      ends_on: "2027-01-09",
+      resolves_on: "2027-01-10",
+      scoring_days: ["2027-01-06", "2027-01-07", "2027-01-08"]
     });
   });
 
-  it("keeps windows that only abut separate", () => {
+  it("extends a window when a scoring day falls on its resolution day", () => {
+    expect(waiverWindows(["2027-01-19", "2027-01-21", "2027-03-14"])).toEqual([
+      {
+        starts_on: "2027-01-19",
+        ends_on: "2027-01-22",
+        resolves_on: "2027-01-23",
+        scoring_days: ["2027-01-19", "2027-01-21"]
+      }
+    ]);
+  });
+
+  it("keeps windows separated by a free-agency day apart", () => {
     expect(waiverWindows(["2026-12-04", "2026-12-07", "2027-03-14"]).map(span)).toEqual([
-      ["2026-12-04", "2026-12-06", "2026-12-07"],
-      ["2026-12-07", "2026-12-09", "2026-12-10"]
+      ["2026-12-04", "2026-12-05", "2026-12-06"],
+      ["2026-12-07", "2026-12-08", "2026-12-09"]
     ]);
   });
 
@@ -112,7 +131,7 @@ describe("waiverWindows", () => {
 
   it("crosses month and year ends", () => {
     expect(waiverWindows(["2026-12-31", "2027-02-01"]).map(span)).toEqual([
-      ["2026-12-31", "2027-01-02", "2027-01-03"]
+      ["2026-12-31", "2027-01-01", "2027-01-02"]
     ]);
   });
 });
@@ -138,22 +157,21 @@ const SEASON_2025_26 = [
 ];
 
 describe("waiverWindows, 2025–26", () => {
-  it("derives eleven windows", () => {
+  it("derives ten windows", () => {
     expect(waiverWindows(SEASON_2025_26).map(span)).toEqual([
-      ["2025-12-05", "2025-12-07", "2025-12-08"],
-      ["2025-12-08", "2025-12-10", "2025-12-11"],
-      ["2026-01-04", "2026-01-06", "2026-01-07"],
-      // Block Jan 7–9 covers through the day after its last day.
-      ["2026-01-07", "2026-01-10", "2026-01-11"],
-      // The Globes ceremony lands the day the block's window resolves.
-      ["2026-01-11", "2026-01-13", "2026-01-14"],
-      ["2026-01-22", "2026-01-24", "2026-01-25"],
-      ["2026-01-27", "2026-01-29", "2026-01-30"],
-      ["2026-02-07", "2026-02-09", "2026-02-10"],
-      ["2026-02-22", "2026-02-24", "2026-02-25"],
+      ["2025-12-05", "2025-12-06", "2025-12-07"],
+      ["2025-12-08", "2025-12-09", "2025-12-10"],
+      ["2026-01-04", "2026-01-05", "2026-01-06"],
+      // Block Jan 7–9 covers through Jan 10; the Globes ceremony lands the
+      // day that window resolves, and extends it.
+      ["2026-01-07", "2026-01-12", "2026-01-13"],
+      ["2026-01-22", "2026-01-23", "2026-01-24"],
+      ["2026-01-27", "2026-01-28", "2026-01-29"],
+      ["2026-02-07", "2026-02-08", "2026-02-09"],
+      ["2026-02-22", "2026-02-23", "2026-02-24"],
       // Feb 28 and Mar 1 are consecutive in a non-leap year.
       ["2026-02-28", "2026-03-02", "2026-03-03"],
-      ["2026-03-08", "2026-03-10", "2026-03-11"]
+      ["2026-03-08", "2026-03-09", "2026-03-10"]
     ]);
   });
 });
@@ -187,35 +205,34 @@ describe("leagueWaiverWindows", () => {
   });
 
   it("uses only the enabled events' occasions", () => {
-    // No Guild Awards and no BAFTA: windows 4, 7, 8, 9 and 10 disappear, and
-    // the Oscar nominations open their own window.
+    // No Guild Awards and no BAFTA: their windows disappear.
     expect(
       leagueWaiverWindows(OCCASIONS_2026_27, [EVENTS.cc, EVENTS.gg, EVENTS.oscars]).map(
         span
       )
     ).toEqual([
-      ["2026-12-04", "2026-12-06", "2026-12-07"],
-      ["2026-12-07", "2026-12-09", "2026-12-10"],
-      ["2027-01-03", "2027-01-05", "2027-01-06"],
-      ["2027-01-10", "2027-01-12", "2027-01-13"],
-      ["2027-01-21", "2027-01-23", "2027-01-24"]
+      ["2026-12-04", "2026-12-05", "2026-12-06"],
+      ["2026-12-07", "2026-12-08", "2026-12-09"],
+      ["2027-01-03", "2027-01-04", "2027-01-05"],
+      ["2027-01-10", "2027-01-11", "2027-01-12"],
+      ["2027-01-21", "2027-01-22", "2027-01-23"]
     ]);
   });
 
   it("ends at the league's own final occasion", () => {
-    // Without the Oscars, BAFTA nominations no longer merge, and the Actor
-    // Awards ceremony (Feb 28) is final, so the PGA ceremony opens the last window.
+    // Without the Oscars, the Actor Awards ceremony (Feb 28) is final, so the
+    // PGA ceremony opens the last window.
     const windows = leagueWaiverWindows(OCCASIONS_2026_27, [
       EVENTS.cc,
       EVENTS.gg,
       EVENTS.guild,
       EVENTS.bafta
     ]);
-    expect(windows.map(span)).toContainEqual(["2027-01-19", "2027-01-21", "2027-01-22"]);
+    expect(windows.map(span)).toContainEqual(["2027-01-19", "2027-01-20", "2027-01-21"]);
     expect(windows.at(-1)).toEqual({
       starts_on: "2027-02-27",
-      ends_on: "2027-03-01",
-      resolves_on: "2027-03-02",
+      ends_on: "2027-02-28",
+      resolves_on: "2027-03-01",
       scoring_days: ["2027-02-27"]
     });
   });
@@ -230,7 +247,7 @@ describe("leagueWaiverWindows", () => {
         ],
         [1]
       ).map(span)
-    ).toEqual([["2027-01-03", "2027-01-05", "2027-01-06"]]);
+    ).toEqual([["2027-01-03", "2027-01-04", "2027-01-05"]]);
     expect(leagueWaiverWindows(OCCASIONS_2026_27, [])).toEqual([]);
   });
 });
@@ -239,18 +256,15 @@ describe("waiverWindowAt", () => {
   const windows = waiverWindows(SEASON_2026_27);
 
   it("opens at 00:00 Pacific on the first day and closes at 00:00 on the resolution day", () => {
-    // Window 3: Jan 3–5, resolves Jan 6 (PST, UTC-8).
-    expect(waiverWindowAt(windows, new Date("2027-01-03T07:59:59.999Z"))).toBeNull();
-    expect(waiverWindowAt(windows, new Date("2027-01-03T08:00:00Z"))?.starts_on).toBe(
-      "2027-01-03"
-    );
-    expect(waiverWindowAt(windows, new Date("2027-01-06T07:59:59.999Z"))?.starts_on).toBe(
-      "2027-01-03"
-    );
-    // Window 4 opens the instant window 3 resolves.
+    // Window 4: Jan 6–11, resolves Jan 12 (PST, UTC-8).
+    expect(waiverWindowAt(windows, new Date("2027-01-06T07:59:59.999Z"))).toBeNull();
     expect(waiverWindowAt(windows, new Date("2027-01-06T08:00:00Z"))?.starts_on).toBe(
       "2027-01-06"
     );
+    expect(waiverWindowAt(windows, new Date("2027-01-12T07:59:59.999Z"))?.starts_on).toBe(
+      "2027-01-06"
+    );
+    expect(waiverWindowAt(windows, new Date("2027-01-12T08:00:00Z"))).toBeNull();
   });
 
   it("is closed between windows and after the last", () => {
