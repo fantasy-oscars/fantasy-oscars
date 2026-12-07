@@ -7,7 +7,8 @@ import {
   orderWaiverClaims,
   rotateWaiverPriorities,
   waiverClaimFailure,
-  waiverRunExpiresChips
+  waiverRunExpiresChips,
+  waiverRunInstant
 } from "../../../src/domain/circuitWaivers.js";
 import type { WaiverWindow } from "../../../src/domain/waiverWindows.js";
 
@@ -299,6 +300,28 @@ describe("waiverRunExpiresChips", () => {
   it("does not expire them with a window already open at completion", () => {
     expect(waiverRunExpiresChips("2026-12-04", new Date("2026-12-05T12:00:00Z"))).toBe(
       false
+    );
+  });
+});
+
+describe("waiverRunInstant", () => {
+  it("is 00:00 Pacific on the resolution day, standard and daylight time", () => {
+    expect(waiverRunInstant("2026-12-07")).toEqual(new Date("2026-12-07T08:00:00Z"));
+    expect(waiverRunInstant("2027-03-15")).toEqual(new Date("2027-03-15T07:00:00Z"));
+  });
+
+  it("is never before the acquisition of the selection it drops", () => {
+    const day = instantOfDay("2026-12-07");
+    const earlier = new Date(day.getTime() - 1);
+    const later = new Date(day.getTime() + 3_600_000);
+    expect(waiverRunInstant("2026-12-07", earlier)).toEqual(day);
+    expect(waiverRunInstant("2026-12-07", later)).toEqual(new Date(later.getTime() + 1));
+    expect(waiverRunInstant("2026-12-07", null)).toEqual(day);
+  });
+
+  it("is the same instant an occasion on that day scores at", () => {
+    expect(waiverRunInstant(window.resolves_on)).toEqual(
+      instantOfDay(window.resolves_on)
     );
   });
 });

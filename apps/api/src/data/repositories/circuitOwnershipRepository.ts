@@ -211,14 +211,16 @@ export async function insertCircuitTransaction(
     draft_pick_id: number | null;
     claim_id: number | null;
     actor_user_id: number | null;
+    /** The effective instant; the database's now() when omitted. */
+    occurred_at?: Date | null;
   }
 ): Promise<CircuitTransactionRow> {
   const { rows } = await query<CircuitTransactionRow>(
     client,
     `INSERT INTO circuit_transaction AS t
        (circuit_league_id, member_id, kind, add_selection_id, drop_selection_id,
-        draft_pick_id, claim_id, actor_user_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+        draft_pick_id, claim_id, actor_user_id, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, COALESCE($9::timestamptz, now()))
      RETURNING ${TRANSACTION_COLUMNS}`,
     [
       input.circuit_league_id,
@@ -228,7 +230,8 @@ export async function insertCircuitTransaction(
       input.drop_selection_id,
       input.draft_pick_id,
       input.claim_id,
-      input.actor_user_id
+      input.actor_user_id,
+      input.occurred_at ?? null
     ]
   );
   return rows[0]!;

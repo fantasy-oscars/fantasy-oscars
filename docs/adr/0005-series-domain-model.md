@@ -117,11 +117,11 @@ A win matches the same way through `ceremony_winner`. One selection scores **at 
 | `series_ownership`   | `id`, `series_league_id`, `member_id`, `selection_id`, `acquired_at`, `acquired_transaction_id`, `released_at NULL`, `released_transaction_id NULL`                     | Partial `UNIQUE (series_league_id, selection_id) WHERE released_at IS NULL`; `released_at IS NULL OR released_at >= acquired_at`; `released_*` both null or both set                                                    |
 
 - Ownership is a set of **half-open intervals** `[acquired_at, released_at)`. Rows are never deleted. The only update is closing an open interval by setting `released_at`, once.
-- **Exclusive ownership.** At most one open interval per (league, selection), enforced by the partial unique index. Intervals for one (league, selection) never overlap, because a new interval can only open after the previous one closed (same index), and both timestamps come from the transaction's `now()`. Exclusion constraints over `tstzrange` would also prove non-overlap, but they need the `btree_gist` extension; the partial index plus append-only writes is enough here.
+- **Exclusive ownership.** At most one open interval per (league, selection), enforced by the partial unique index. Intervals for one (league, selection) never overlap, because a new interval can only open after the previous one closed (same index), and both timestamps come from the transaction's `occurred_at`: the processing time for every kind but `WAIVER`, whose transactions are stamped at their window's resolution instant (see section 9). Exclusion constraints over `tstzrange` would also prove non-overlap, but they need the `btree_gist` extension; the partial index plus append-only writes is enough here.
 - **Roster capacity.** Open intervals per member never exceed `roster_size`, and per category never exceed `max_owned`. Every acquisition path locks the member row (`SELECT … FOR UPDATE`) and counts in the same transaction. An add at capacity needs a drop in the same transaction, and the add and drop are one `series_transaction` row. There is no over-capacity state, not even transiently: within the transaction the drop closes before the add opens.
-- **Drops** are immediate and allowed at any time, including during waiver windows. A dropped selection is available to everyone at once.
+- **Drops** are immediate and allowed at any time, including during waiver windows, except between a window's resolution instant and its run (409 `CIRCUIT_WAIVER_WINDOW_OPEN`). A dropped selection is available to everyone at once.
 - **Ownership at an instant** `t`: rows with `acquired_at <= t AND (released_at IS NULL OR released_at > t)`. Scoring is therefore a pure function of (intervals, occasion instant, matches, matrix).
-- **Free agency**: an immediate `FREE_AGENT` transaction, allowed only while no waiver window is open for the league.
+- **Free agency**: an immediate `FREE_AGENT` transaction, allowed only while no waiver window is open for the league and every resolved window has its run.
 
 ### 8. Scoring ledger and standings
 
@@ -131,6 +131,7 @@ A win matches the same way through `ceremony_winner`. One selection scores **at 
 
 - The ledger is the **materialised output** of a pure function, `scoreOccasion(intervals, occasion, matches, matrix) → entries`. It is rebuilt per (league, ceremony, kind) in one transaction (delete, then insert) whenever that ceremony's nominations, winners or dates change, or its enabled event or mapping changes. Rebuilds are deterministic and idempotent.
 - A nominated winner earns `nomination_points` for its nomination occasion (to whoever owned it then) plus `win_bonus_points` for its win occasion (to whoever owns it then). A win owner who did not own the nomination gets only the win bonus.
+- A waiver result takes effect at its window's resolution instant, 00:00 on `resolves_on`, so it counts for an occasion on that day. The run's own time is irrelevant; a run that completes hours late re-scores the league's occasions (section 9).
 - Occasions whose date is null do not score until a date is entered. Occasions of disabled events never score for that league.
 - **Standings** are `SUM(points)` per member over the ledger, one cumulative table; per-ceremony breakdowns are views over the same rows.
 - Because the ledger is derived, it can be built or rebuilt at any time from ownership history, which is the property the plan's fallback order relies on.
@@ -170,6 +171,8 @@ The merge rule for overlapping windows is not in the brief; it is the plan's rec
   - otherwise closes the drop interval and opens the add interval as one `WAIVER` transaction, and consumes its chip.
 
   Priority is rewritten once at the end.
+
+- **Effective instant.** A waiver run's transactions are stamped `instantOfDay(resolves_on)`, not the processing time, and the ownership boundaries they open and close take that stamp. The window's results therefore hold before any occasion on its resolution day (including the final occasion, which opens no window of its own and so can fall on the last window's resolution day), however late the run happens. One exception: a claim's dropped selection acquired after that instant (a date edit moved the window) is released one millisecond after its acquisition, so the interval stays valid. Between the resolution instant and the run nothing else may change the league's ownership: free-agent adds and drops are refused (409 `CIRCUIT_WAIVER_WINDOW_OPEN`), and draft transactions cannot occur, since windows resolve after the draft completes. After a run that won any claim the scheduler rebuilds the league's ledger, so occasions already scored without the result are corrected.
 
 - **The scheduler** reuses the sweeper pattern: a process-wide loop under its own advisory lock finds leagues with an unresolved window whose resolution instant has passed and runs them. A missed tick catches up on the next one, so an outage delays processing but never skips it.
 
