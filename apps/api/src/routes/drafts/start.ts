@@ -29,6 +29,7 @@ import {
 import { revokePendingInvitesForSeason } from "../../data/repositories/seasonInviteRepository.js";
 import { assertCeremonyOpenForLeagues } from "../../domain/ceremonyLifecycle.js";
 import { computeDeadline } from "../../domain/draftPickRules.js";
+import { shuffle } from "../../domain/shuffle.js";
 import { transitionDraftState } from "../../domain/draftState.js";
 import { emitDraftEvent } from "../../realtime/draftEvents.js";
 import { wakeDraftSweeper } from "../../services/draftSweeperWake.js";
@@ -105,7 +106,7 @@ export function buildStartDraftHandler(pool: Pool) {
           const leagueMemberIds = members
             .map((m) => m.league_member_id)
             .filter((id): id is number => typeof id === "number" && !Number.isNaN(id));
-          const shuffled = leagueMemberIds.sort(() => Math.random() - 0.5);
+          const shuffled = shuffle(leagueMemberIds);
           if (shuffled.length < 2) {
             throw new AppError(
               "NOT_ENOUGH_PARTICIPANTS",

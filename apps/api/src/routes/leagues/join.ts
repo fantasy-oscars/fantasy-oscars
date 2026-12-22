@@ -10,6 +10,7 @@ import {
   getLeagueById,
   getLeagueMember
 } from "../../data/repositories/leagueRepository.js";
+import { getDraftBySeasonIdForUpdate } from "../../data/repositories/draftRepository.js";
 import { listSeasonsForLeague } from "../../data/repositories/seasonRepository.js";
 import { addSeasonMember } from "../../data/repositories/seasonMemberRepository.js";
 import { runInTransaction } from "../../data/db.js";
@@ -54,6 +55,11 @@ export function registerLeagueJoinRoutes(args: {
           const season = seasons[0];
           if (!season) {
             return new AppError("SEASON_NOT_FOUND", 404, "No active season for league");
+          }
+          // Serialise with draft start: it locks the same row before seating members.
+          const draft = await getDraftBySeasonIdForUpdate(tx, season.id);
+          if (draft && draft.status !== "PENDING") {
+            return new AppError("MEMBERSHIP_LOCKED", 409, "Season membership is locked");
           }
           const { rows: lmRows } = await tx.query<{ count: string }>(
             `SELECT COUNT(*)::int AS count FROM league_member WHERE league_id = $1`,

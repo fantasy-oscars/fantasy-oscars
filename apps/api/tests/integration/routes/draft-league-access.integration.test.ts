@@ -89,7 +89,7 @@ describe("draft and league read/write access", () => {
     }
   });
 
-  it("recording draft results needs a commissioner", async () => {
+  it("recording draft results needs an admin", async () => {
     const { owner, member, outsider, league, draft } = await seedLeague();
     const nomination = await insertNomination(db.pool, {
       ceremony_id: league.ceremony_id
@@ -110,16 +110,18 @@ describe("draft and league read/write access", () => {
         ).rows[0].count
       );
 
-    const asOutsider = await post(outsider);
-    expect(asOutsider.status).toBe(404);
-    expect(asOutsider.body.error.code).toBe("DRAFT_NOT_FOUND");
-    const asMember = await post(member);
-    expect(asMember.status).toBe(403);
-    expect(asMember.body.error.code).toBe("FORBIDDEN");
+    // The route is operator-only: league roles do not grant access.
+    for (const user of [outsider, member, owner]) {
+      const denied = await post(user);
+      expect(denied.status).toBe(403);
+      expect(denied.body.error.code).toBe("FORBIDDEN");
+    }
     expect(await countRows()).toBe(0);
 
-    const asOwner = await post(owner);
-    expect(asOwner.status).toBe(200);
+    const admin = await insertUser(db.pool, { username: "results_admin" });
+    await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [admin.id]);
+    const asAdmin = await post(admin);
+    expect(asAdmin.status).toBe(200);
     expect(await countRows()).toBe(1);
   });
 

@@ -11,6 +11,7 @@ import {
   getLeagueMember
 } from "../../data/repositories/leagueRepository.js";
 import { getSeasonById } from "../../data/repositories/seasonRepository.js";
+import { getDraftBySeasonIdForUpdate } from "../../data/repositories/draftRepository.js";
 import type { DbClient } from "../../data/db.js";
 import { runInTransaction } from "../../data/db.js";
 import {
@@ -62,6 +63,11 @@ export function registerSeasonPublicJoinRoute(args: {
               409,
               "Season is not for the active ceremony"
             );
+          }
+          // Serialise with draft start: it locks the same row before seating members.
+          const draft = await getDraftBySeasonIdForUpdate(tx, seasonId);
+          if (draft && draft.status !== "PENDING") {
+            return new AppError("MEMBERSHIP_LOCKED", 409, "Season membership is locked");
           }
           const memberCount = await countSeasonMembers(tx, seasonId);
           if (memberCount >= league.max_members) {
