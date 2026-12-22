@@ -13,8 +13,8 @@ export const foTokens = {
   // Shared hit targets (used for small icon buttons in tight UI like rails).
   "--fo-hit-size-sm": `var(--fo-control-height)`,
   // Primary button micro-states (keep tokens here so UI behavior stays theme-driven).
-  "--fo-button-primary-border": `color-mix(in oklab, var(--brand-primary) 72%, black)`,
-  "--fo-button-primary-border-hover": `color-mix(in oklab, var(--brand-primary) 62%, black)`,
+  "--fo-button-primary-border": `var(--brand-muted)`,
+  "--fo-button-primary-border-hover": `var(--brand-muted)`,
   "--fo-button-primary-hover": `color-mix(in oklab, var(--brand-primary) 92%, black)`,
   "--fo-button-primary-active": `color-mix(in oklab, var(--brand-primary) 84%, black)`,
   "--fo-card-gap": `var(--fo-space-sm)`,
