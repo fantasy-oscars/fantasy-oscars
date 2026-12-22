@@ -2500,21 +2500,22 @@ body[data-mantine-color-scheme="dark"] .dr-middle:focus-visible {
   cursor: progress;
 }
 
-/* A neutral well with muted text for every variant; no faded call to action.
+/* An unfilled dashed outline with a muted label for every variant; no faded call to action.
    Loading is not disabled: it keeps its variant skin (aria-busy). */
 .mantine-Button-root:disabled:not([data-loading]),
 .mantine-Button-root[data-disabled]:not([data-loading]) {
   opacity: 1;
   cursor: not-allowed;
-  background: var(--brand-sunken);
-  border-color: var(--brand-rule);
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--brand-muted);
   box-shadow: none;
   transform: none;
   color: var(--brand-muted);
-  --button-bg: var(--brand-sunken) !important;
-  --button-hover: var(--brand-sunken) !important;
+  --button-bg: transparent !important;
+  --button-hover: transparent !important;
   --button-color: var(--brand-muted) !important;
-  --button-bd: var(--fo-border-width) solid var(--brand-rule) !important;
+  --button-bd: var(--fo-border-width) dashed var(--brand-muted) !important;
 }
 
 /* Icon buttons (ui/ActionIcon sets data-fo-variant). */

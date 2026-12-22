@@ -34,11 +34,6 @@ const BOTH_MODES = ["light", "dark"] as const;
 const BOTH_VIEWPORTS = ["desktop", "mobile"] as const;
 const DATE = "2026-11-15";
 
-const PINS_BTN: ToleranceAllowance["pins"] = {
-  festival: ["1.42|2.14", "1.42|2.54", "1.69|3"],
-  technicolor: ["1.45|2.3", "1.45|2.75"]
-};
-
 const PINS_CB: ToleranceAllowance["pins"] = {
   ballot: ["1.36|1.07", "1.54|1.08"],
   default: ["1.27|1.06", "1.46|1.09"],
@@ -70,19 +65,6 @@ const PINS_SW: ToleranceAllowance["pins"] = {
 };
 
 export const TOLERANCE_ALLOWLIST: readonly ToleranceAllowance[] = [
-  {
-    pins: PINS_BTN,
-    modes: ["dark"],
-    viewports: BOTH_VIEWPORTS,
-    hook: "button:primary",
-    states: ["default", "hover", "focus", "active"],
-    prop: "boundary",
-    reason:
-      "The primary fill sits at about 3.0:1 against the dark page and its 1 px border at 1.4 to 1.7:1, so the button edge falls just under WCAG 1.4.11. The label itself passes text contrast.",
-    followUp:
-      "dark-primary-fill: lift the dark primary slot of festival and technicolor by one step",
-    date: DATE
-  },
   {
     pins: PINS_CB,
     modes: BOTH_MODES,
