@@ -31,6 +31,13 @@
 	import security_headers
 	encode zstd gzip
 
+	# Content-Security-Policy for the web app only (enforcing). It is kept out of the
+	# shared snippet and skips /api/*, so the API's own helmet CSP is never overwritten
+	# (the API alias host does not import it either). Changing it? Keep the e2e spec
+	# tests/e2e/csp.spec.ts and docs/runbooks/deployment.md in step.
+	@web not path /api/*
+	header @web Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://image.tmdb.org; connect-src 'self' wss://{$SITE_HOST}; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+
 	# The browser calls /api/*; the API itself serves routes (and Socket.IO at
 	# /socket.io) without the prefix. Websocket upgrades are proxied automatically.
 	handle_path /api/* {
