@@ -62,7 +62,8 @@ export async function seedCeremony(stack: Pick<E2eStack, "pool">) {
   const reg = await postJson<{ user: { id: number } }>("/auth/register", {
     username: ADMIN_USERNAME,
     email: "e2e-admin@example.com",
-    password: ADMIN_PASSWORD
+    password: ADMIN_PASSWORD,
+    ageConfirmed: true
   });
   await stack.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
     reg.user.id

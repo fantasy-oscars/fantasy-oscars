@@ -58,7 +58,8 @@ describe("admin routes", () => {
     await post("/auth/register", {
       username: "user1",
       email: "user1@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     const login = await post<unknown>("/auth/login", {
       username: "user1",
@@ -83,7 +84,8 @@ describe("admin routes", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: "admin1",
       email: "admin1@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       reg.user.id
@@ -122,7 +124,8 @@ describe("admin routes", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: "admin2",
       email: "admin2@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       reg.user.id
@@ -175,7 +178,8 @@ describe("admin routes", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: "admin3",
       email: "admin3@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       reg.user.id
@@ -248,7 +252,8 @@ describe("admin routes", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: "admin5",
       email: "admin5@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       reg.user.id
@@ -294,7 +299,8 @@ describe("admin routes", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: "admin4",
       email: "admin4@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       reg.user.id

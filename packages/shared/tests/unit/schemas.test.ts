@@ -44,7 +44,7 @@ describe("auth schemas", () => {
   });
 
   it("register reports the same fields as validateRegisterInput", () => {
-    const input = { username: "a", email: "nope", password: "short" };
+    const input = { username: "a", email: "nope", password: "short", ageConfirmed: true };
     const expected = Array.from(
       new Set(validateRegisterInput(input).map((i) => i.field))
     );
@@ -53,12 +53,26 @@ describe("auth schemas", () => {
     expect(issue?.code === "custom" ? issue.params?.fields : null).toEqual(expected);
   });
 
+  it("register requires the age confirmation as literal true and drops it", () => {
+    const input = { username: "alice", email: "a@b.co", password: "longenough" };
+    for (const ageConfirmed of [undefined, false, "true", 1]) {
+      const res = registerBodySchema.safeParse({ ...input, ageConfirmed });
+      const issue = res.error?.issues[0];
+      expect(res.success).toBe(false);
+      expect(issue?.code === "custom" ? issue.params?.fields : null).toEqual([
+        "ageConfirmed"
+      ]);
+    }
+    expect(registerBodySchema.parse({ ...input, ageConfirmed: true })).toEqual(input);
+  });
+
   it("register trims and normalises", () => {
     expect(
       registerBodySchema.parse({
         username: "  Alice ",
         email: " A@B.CO ",
-        password: "longenough"
+        password: "longenough",
+        ageConfirmed: true
       })
     ).toEqual({ username: "Alice", email: "a@b.co", password: "longenough" });
   });

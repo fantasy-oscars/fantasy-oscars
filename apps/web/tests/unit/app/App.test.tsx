@@ -146,10 +146,47 @@ describe("<App /> shell + routing", () => {
     );
     await userEvent.type(within(registerCard).getByLabelText(/Password/i), "password1");
     await userEvent.click(
+      within(registerCard).getByLabelText(/I confirm I am 13 or older/i)
+    );
+    await userEvent.click(
       within(registerCard).getByRole("button", { name: /Create account/i })
     );
 
     await screen.findByText(/Please fix the highlighted fields and try again\./i);
+  });
+
+  it("requires the age confirmation checkbox before registering", async () => {
+    window.history.pushState({}, "", "/register");
+    const fetchMock = vi.fn().mockImplementation((url: string) =>
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url.includes("/auth/me") ? { user: null } : {})
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    renderApp();
+
+    const heading = await screen.findByRole("heading", { name: /Create account/i });
+    const card = heading.closest("section")!;
+    const checkbox = within(card).getByRole("checkbox", {
+      name: /I confirm I am 13 or older/i
+    });
+    expect(checkbox).not.toBeChecked();
+    expect(within(card).getByRole("link", { name: "Terms" })).toHaveAttribute(
+      "href",
+      "/terms"
+    );
+
+    await userEvent.type(within(card).getByLabelText(/Username/i), "alice");
+    await userEvent.type(within(card).getByLabelText(/Email/i), "alice@example.com");
+    await userEvent.type(within(card).getByLabelText(/Password/i), "password1");
+    await userEvent.click(within(card).getByRole("button", { name: /Create account/i }));
+
+    await within(card).findByText("Please confirm you are 13 or older");
+    expect(
+      fetchMock.mock.calls.some((call) => String(call[0]).includes("/auth/register"))
+    ).toBe(false);
   });
 
   it("shows account details and logout", async () => {

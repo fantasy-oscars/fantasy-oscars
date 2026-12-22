@@ -28,15 +28,15 @@ Your email address is used to help you get back into your account. The only emai
 
 ## Data Retention
 
-We retain personal information only for as long as it is necessary to operate the app and support user accounts. Information associated with an account is generally retained while the account remains active.
+Account data is kept while your account is active and deleted when you delete your account in the app; backups and server logs may keep copies for a limited time before they are overwritten.
 
-## Data Deletion Requests
+## Data Deletion
 
-You may request deletion of your account and associated personal information by contacting us. We will make a good-faith effort to delete information that is no longer required to operate the service, subject to any legal or operational obligations.
+You can delete your account yourself in the app, using the delete-account option on your Account page. Deleting your account removes your account information and associated personal data from the live service. If you cannot use the in-app option, contact us and we will make a good-faith effort to help, subject to any legal or operational obligations.
 
 ## Age Eligibility
 
-The app is intended for users aged 13 and older. We do not knowingly collect personal information from children under 13. If we become aware that an account belongs to a user under 13, we will take steps to disable the account and delete associated information.
+The app is intended for users aged 13 and older. We do not knowingly collect personal information from children under 13. Registration asks you to confirm you are 13 or older; we check this at signup and do not store it. If we become aware that an account belongs to a user under 13, we will take steps to disable the account and delete associated information.
 
 ## Changes to This Policy
 

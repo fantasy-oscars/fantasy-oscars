@@ -16,7 +16,7 @@ You are responsible for any content you submit, post, or otherwise make availabl
 
 ## Moderation and Enforcement
 
-We reserve the right, but do not have an obligation, to review, remove, or restrict access to content or accounts that violate these Terms of Service or our community standards. Moderation decisions are made at our discretion and may be taken without prior notice.
+We reserve the right, but do not have an obligation, to review, remove, or restrict access to content or accounts that violate these Terms of Service or our community standards. Moderators act at their discretion: decisions may be taken without prior notice, and we do not guarantee that any decision will be reviewed or reversed.
 
 ## Intellectual Property
 
@@ -24,7 +24,11 @@ The app and its original content, features, and functionality are owned by the p
 
 ## Disclaimers
 
-The app is provided on an “as is” and “as available” basis. We make no guarantees regarding availability, reliability, or accuracy of the service, including leagues, drafts, or stored data.
+The app is provided on an “as is” and “as available” basis. We make no guarantees regarding availability, reliability, or accuracy of the service, including leagues, drafts, or stored data. In particular, we do not guarantee uptime, that your data will be kept or recoverable, or that a draft will be free of errors, interruptions, or lost picks. Use the app for fun, and do not rely on it for anything important.
+
+## Content
+
+Content in the app is created by users and may include real-world references, such as the names of films and people, and incidental profanity, such as in film titles or user-chosen names. The app is for a general audience and is not an adult service, and we do not filter content ahead of time. See the Code of Conduct for what is not allowed.
 
 ## Limitation of Liability
 

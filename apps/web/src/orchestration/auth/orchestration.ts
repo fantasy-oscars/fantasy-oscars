@@ -23,6 +23,7 @@ type RegisterFn = (input: {
   username: string;
   email: string;
   password: string;
+  ageConfirmed: true;
 }) => Promise<
   | { ok: true }
   | {
@@ -91,6 +92,8 @@ export function useRegisterOrchestration(deps: { register: RegisterFn }) {
       e.preventDefault();
       const data = new FormData(e.currentTarget);
       const errs = getRequiredFieldErrors(["username", "email", "password"], data);
+      if (!data.get("ageConfirmed"))
+        errs.ageConfirmed = "Please confirm you are 13 or older";
 
       if (!errs.username) {
         const next = validateUsernameMessage(String(data.get("username") ?? ""));
@@ -112,7 +115,8 @@ export function useRegisterOrchestration(deps: { register: RegisterFn }) {
       const res = await register({
         username: String(data.get("username")),
         email: String(data.get("email")),
-        password: String(data.get("password"))
+        password: String(data.get("password")),
+        ageConfirmed: true
       });
       setLoading(false);
       if (!res.ok) {

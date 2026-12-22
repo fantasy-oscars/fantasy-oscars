@@ -33,7 +33,12 @@ export type AuthSessionOrchestration = {
         requestId?: string;
       }
   >;
-  register: (input: { username: string; email: string; password: string }) => Promise<
+  register: (input: {
+    username: string;
+    email: string;
+    password: string;
+    ageConfirmed: true;
+  }) => Promise<
     | { ok: true }
     | {
         ok: false;
@@ -143,7 +148,12 @@ export function useAuthSessionOrchestration(): AuthSessionOrchestration {
   );
 
   const register = useCallback(
-    async (input: { username: string; email: string; password: string }) => {
+    async (input: {
+      username: string;
+      email: string;
+      password: string;
+      ageConfirmed: true;
+    }) => {
       const res = await fetchJson<{ user: AuthUser }>("/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

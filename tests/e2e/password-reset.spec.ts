@@ -9,7 +9,12 @@ async function register(username: string, email: string) {
   const res = await fetch(`${E2E_API_ORIGIN}/auth/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ username, email, password: OLD_PASSWORD })
+    body: JSON.stringify({
+      username,
+      email,
+      password: OLD_PASSWORD,
+      ageConfirmed: true
+    })
   });
   expect(res.ok, `register -> ${res.status}`).toBe(true);
 }

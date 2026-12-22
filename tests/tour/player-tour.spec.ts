@@ -277,6 +277,7 @@ test("a player's season, screen by screen", async ({ browser }) => {
   await nadia.page.getByLabel("Username").fill(NEWCOMER);
   await nadia.page.getByLabel("Email").fill(`${NEWCOMER}@example.com`);
   await nadia.page.getByLabel("Password").fill(PASSWORD);
+  await nadia.page.getByLabel(/I confirm I am 13 or older/).check();
   await shot(nadia, "Create account, filled", "Nadia signing up.");
   await nadia.page.getByRole("button", { name: "Create account" }).click();
   await nadia.page.getByRole("button", { name: NEWCOMER }).waitFor();

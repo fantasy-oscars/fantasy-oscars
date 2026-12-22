@@ -26,6 +26,7 @@ async function registerAndSignIn(page: Page, username: string) {
   await page.getByLabel("Username").fill(username);
   await page.getByLabel("Email").fill(`${username}@example.com`);
   await page.getByLabel("Password").fill(PASSWORD);
+  await page.getByLabel(/I confirm I am 13 or older/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("button", { name: username })).toBeVisible();
 }
