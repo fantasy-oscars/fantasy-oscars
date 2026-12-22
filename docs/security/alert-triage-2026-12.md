@@ -58,6 +58,13 @@ automatically.
 - **katex 0.16 to 0.18.** Used only by documentation linting; `docs:check` passes.
 - **uuid 10 to 11.** Used only by the test containers' Docker client. The API integration tests exercise it.
 
+## Published after the first round
+
+| #   | Package   | Severity | What the flaw is                                        | Reaches the server?                | Fix     |
+| --- | --------- | -------- | ------------------------------------------------------- | ---------------------------------- | ------- |
+| 29  | parse5    | high     | Bad surrogate pairs in HTML input can tie up the parser | No: jsdom and Vitest in tests only | 8.1.1   |
+| 28  | minimatch | low      | A `__proto__` pattern bypasses its cache limits         | No: lint and build tooling         | 11.0.10 |
+
 ## After merge
 
 All 21 alerts close once GitHub reads the new lockfile on the default branch. If one stays open, check that
