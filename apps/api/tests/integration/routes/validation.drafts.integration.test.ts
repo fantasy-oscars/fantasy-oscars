@@ -1,7 +1,12 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer } from "../../../src/server.js";
 import { startTestDatabase, truncateAllTables } from "../../db.js";
-import { insertLeague, insertUser } from "../../factories/db.js";
+import {
+  insertDraft,
+  insertLeague,
+  insertNomination,
+  insertUser
+} from "../../factories/db.js";
 import { signTestToken } from "../../support/session.js";
 import { createApiAgent, type ApiAgent } from "../../support/supertest.js";
 import { resetAllRateLimiters } from "../../../src/utils/rateLimiter.js";
@@ -13,13 +18,19 @@ type ErrorBody = {
 let db: Awaited<ReturnType<typeof startTestDatabase>>;
 let api: ApiAgent;
 let token: string;
+let adminToken: string;
 const secret = "test-secret";
 
 type Method = "get" | "post" | "put";
 
-async function call(method: Method, path: string, body?: unknown, auth = true) {
+async function call(
+  method: Method,
+  path: string,
+  body?: unknown,
+  auth: boolean | "admin" = true
+) {
   const req = api[method](path);
-  if (auth) req.set("Authorization", `Bearer ${token}`);
+  if (auth) req.set("Authorization", `Bearer ${auth === "admin" ? adminToken : token}`);
   const res = await (body === undefined
     ? req
     : req.set("content-type", "application/json").send(body as object));
@@ -55,6 +66,13 @@ describe("request validation: drafts, draft plans, ceremonies, content", () => {
     resetAllRateLimiters();
     const user = await insertUser(db.pool);
     token = signTestToken({ sub: String(user.id), username: user.username }, secret);
+    // The results route is operator-only; the token's role is read from the database.
+    const admin = await insertUser(db.pool, { username: "results_admin" });
+    await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [admin.id]);
+    adminToken = signTestToken(
+      { sub: String(admin.id), username: admin.username },
+      secret
+    );
   });
 
   describe("drafts", () => {
@@ -65,7 +83,6 @@ describe("request validation: drafts, draft plans, ceremonies, content", () => {
         ["post", "/drafts/abc/resume"],
         ["post", "/drafts/abc/tick"],
         ["post", "/drafts/abc/override-lock"],
-        ["post", "/drafts/abc/results"],
         ["get", "/drafts/abc/snapshot"],
         ["get", "/drafts/abc/export"],
         ["get", "/drafts/abc/standings"],
@@ -81,6 +98,11 @@ describe("request validation: drafts, draft plans, ceremonies, content", () => {
           "id"
         ]);
       }
+      expectValidation(
+        await call("post", "/drafts/abc/results", {}, "admin"),
+        "That link doesn't look right",
+        ["id"]
+      );
     });
 
     it("rejects invalid create payloads", async () => {
@@ -195,12 +217,12 @@ describe("request validation: drafts, draft plans, ceremonies, content", () => {
 
     it("rejects invalid results payloads", async () => {
       expectValidation(
-        await call("post", "/drafts/1/results", {}),
+        await call("post", "/drafts/1/results", {}, "admin"),
         "No results were provided",
         ["results"]
       );
       expectValidation(
-        await call("post", "/drafts/1/results", { results: "nope" }),
+        await call("post", "/drafts/1/results", { results: "nope" }, "admin"),
         "No results were provided",
         ["results"]
       );
@@ -211,11 +233,31 @@ describe("request validation: drafts, draft plans, ceremonies, content", () => {
         { nomination_id: 1, won: true, points: "lots" }
       ]) {
         expectValidation(
-          await call("post", "/drafts/1/results", { results: [entry] }),
+          await call("post", "/drafts/1/results", { results: [entry] }, "admin"),
           "Some results entries are incomplete or not valid",
           ["results"]
         );
       }
+    });
+
+    it("restricts posting results to admins", async () => {
+      const league = await insertLeague(db.pool);
+      const draft = await insertDraft(db.pool, { league_id: league.id });
+      const nomination = await insertNomination(db.pool);
+      const body = { results: [{ nomination_id: nomination.id, won: true, points: 2 }] };
+      const countRows = async () =>
+        Number(
+          (await db.pool.query(`SELECT COUNT(*)::int AS n FROM draft_result`)).rows[0].n
+        );
+
+      const denied = await call("post", `/drafts/${draft.id}/results`, body);
+      expect(denied.status).toBe(403);
+      expect(denied.json.error.code).toBe("FORBIDDEN");
+      expect(await countRows()).toBe(0);
+
+      const allowed = await call("post", `/drafts/${draft.id}/results`, body, "admin");
+      expect(allowed.status).toBe(200);
+      expect(await countRows()).toBe(1);
     });
 
     it("rejects invalid autodraft payloads", async () => {
@@ -237,7 +279,12 @@ describe("request validation: drafts, draft plans, ceremonies, content", () => {
     it("accepts the payloads the web client sends", async () => {
       // These pass validation, so they reach the lookup and report a missing draft.
       const unknownDraft = async (path: string, body: unknown) => {
-        const res = await call("post", path, body);
+        const res = await call(
+          "post",
+          path,
+          body,
+          path.endsWith("/results") ? "admin" : true
+        );
         expect(res.status).toBe(404);
         expect(res.json.error.code).toBe("DRAFT_NOT_FOUND");
       };

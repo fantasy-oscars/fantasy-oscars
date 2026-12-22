@@ -15,6 +15,7 @@ export {
   getDraftByIdForUpdate,
   getDraftByLeagueId,
   getDraftBySeasonId,
+  getDraftBySeasonIdForUpdate,
   incrementDraftVersion,
   setDraftLockOverride,
   updateDraftCurrentPick,

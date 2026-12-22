@@ -271,6 +271,41 @@ export async function getDraftBySeasonId(
   return rows[0] ?? null;
 }
 
+export async function getDraftBySeasonIdForUpdate(
+  client: DbClient,
+  seasonId: number
+): Promise<DraftRecord | null> {
+  const { rows } = await query<DraftRecord>(
+    client,
+    `SELECT
+       id::int,
+       league_id::int,
+       season_id::int,
+       status,
+       draft_order_type,
+       current_pick_number,
+       picks_per_seat::int,
+       remainder_strategy,
+       total_picks::int,
+       pick_timer_seconds::int,
+       auto_pick_strategy,
+       auto_pick_seed,
+       auto_pick_config,
+       pick_deadline_at,
+       pick_timer_remaining_ms::int,
+       allow_drafting_after_lock,
+       lock_override_set_by_user_id::int,
+       lock_override_set_at,
+       version::int,
+       started_at,
+       completed_at
+     FROM draft
+     WHERE season_id = $1 FOR UPDATE`,
+    [seasonId]
+  );
+  return rows[0] ?? null;
+}
+
 export async function updateDraftOnStart(
   client: DbClient,
   id: number,
