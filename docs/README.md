@@ -22,6 +22,8 @@ Use this as the map. Start with the section that matches your intent.
   - [VPS: provisioning, backups, alerts, cutover](runbooks/vps.md)
   - [Email: Resend setup and limits](runbooks/email.md)
   - [Debugging](runbooks/debugging.md)
+- **Security**
+  - [Alert triage, December 2026](security/alert-triage-2026-12.md)
 - **Planning**
   - [Circuit competition: audit and plan](planning/series/plan.md)
   - [Circuit competition: product brief](planning/series/brief.md)
