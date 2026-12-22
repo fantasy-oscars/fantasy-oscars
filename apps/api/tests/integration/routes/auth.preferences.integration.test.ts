@@ -17,9 +17,12 @@ const draw = (day: number, brand = "refined-gold") => ({
 });
 
 async function registerAndLogin(username = "brandfan") {
-  await api
-    .post("/auth/register")
-    .send({ username, email: `${username}@example.com`, password: "pw123456" });
+  await api.post("/auth/register").send({
+    username,
+    email: `${username}@example.com`,
+    password: "pw123456",
+    ageConfirmed: true
+  });
   return api.post("/auth/login").send({ username, password: "pw123456" });
 }
 

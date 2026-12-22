@@ -1,4 +1,4 @@
-This website and application are an independent, fan-created project. It is not affiliated with, endorsed by, sponsored by, or otherwise associated with the Academy of Motion Picture Arts and Sciences (AMPAS) or with the Oscars®.
+This website and application are an independent, fan-created project. It is not affiliated with, endorsed by, sponsored by, or otherwise associated with the Academy of Motion Picture Arts and Sciences (AMPAS) or with the Oscars®. More broadly, it has no affiliation with, and is not endorsed by, any awards body, studio, or other rights holder.
 
 All references to award categories, nominees, films, contributors, or ceremonies are used for descriptive and informational purposes only. Oscars® and related marks are trademarks of AMPAS and are used here solely to identify the subject matter of this project.
 

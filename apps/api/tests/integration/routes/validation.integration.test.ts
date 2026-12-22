@@ -68,7 +68,32 @@ describe("request validation", () => {
         await call(
           "post",
           "/auth/register",
-          { username: 5, email: "a@b.co", password: "password1" },
+          { username: "alice", email: "a@b.co", password: "password1" },
+          false
+        ),
+        "Please confirm you are 13 or older",
+        ["ageConfirmed"]
+      );
+      expectValidation(
+        await call(
+          "post",
+          "/auth/register",
+          {
+            username: "alice",
+            email: "a@b.co",
+            password: "password1",
+            ageConfirmed: "true"
+          },
+          false
+        ),
+        "Please confirm you are 13 or older",
+        ["ageConfirmed"]
+      );
+      expectValidation(
+        await call(
+          "post",
+          "/auth/register",
+          { username: 5, email: "a@b.co", password: "password1", ageConfirmed: true },
           false
         ),
         "Please check your entries and try again",
@@ -78,7 +103,12 @@ describe("request validation", () => {
         await call(
           "post",
           "/auth/register",
-          { username: "a b", email: "nope", password: "password1" },
+          {
+            username: "a b",
+            email: "nope",
+            password: "password1",
+            ageConfirmed: true
+          },
           false
         ),
         "Some of the details you entered are not valid",
@@ -88,7 +118,12 @@ describe("request validation", () => {
         await call(
           "post",
           "/auth/register",
-          { username: "alice", email: "a@b.co", password: "short" },
+          {
+            username: "alice",
+            email: "a@b.co",
+            password: "short",
+            ageConfirmed: true
+          },
           false
         ),
         "Some of the details you entered are not valid",

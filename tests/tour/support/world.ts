@@ -198,7 +198,8 @@ export async function seedWorld(stack: E2eStack): Promise<World> {
   const reg = await api<{ user: { id: number } }>("POST", "/auth/register", {
     username: ADMIN_USERNAME,
     email: `${ADMIN_USERNAME}@example.com`,
-    password: PASSWORD
+    password: PASSWORD,
+    ageConfirmed: true
   });
   await pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [reg.user.id]);
   for (const username of [YOU, ...MATES]) {

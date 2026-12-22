@@ -65,7 +65,7 @@ export const ALLOWLIST: readonly AllowlistEntry[] = [
   },
   {
     check: "touch-target",
-    screen: ["admin-films", "specimen"],
+    screen: ["admin-films", "register", "specimen"],
     viewport: "mobile",
     match: "Checkbox-input",
     reason: "The row or label is the target; the box is a visual mark.",

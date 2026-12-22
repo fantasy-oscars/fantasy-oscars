@@ -89,7 +89,8 @@ async function createUsers(pool: Pool): Promise<Record<PersonaKey, number>> {
     body: JSON.stringify({
       username: PERSONAS.admin.username,
       email: `${PERSONAS.admin.username}@example.com`,
-      password: PASSWORD
+      password: PASSWORD,
+      ageConfirmed: true
     })
   });
   if (!res.ok) throw new Error(`register admin -> ${res.status}`);

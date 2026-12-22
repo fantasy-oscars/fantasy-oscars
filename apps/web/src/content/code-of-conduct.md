@@ -15,6 +15,7 @@ Prohibited behavior includes, but is not limited to:
 - Impersonation of others
 - Posting unlawful or malicious content
 - Disrupting the normal operation of the app
+- Sexually explicit, graphic, or otherwise adult content
 
 ## Reporting Concerns
 
@@ -22,4 +23,4 @@ If you encounter behavior or content that you believe violates this Code of Cond
 
 ## Enforcement
 
-We reserve the right to take appropriate action in response to violations of this Code of Conduct, including content removal, account suspension, or account termination. Enforcement decisions are made at our discretion and may be taken without prior notice.
+We reserve the right to take appropriate action in response to violations of this Code of Conduct, including content removal, warnings, account suspension, or account termination (a ban). Enforcement decisions are made by moderators at their discretion and may be taken without prior notice. We do not guarantee an appeal, though you may write to us and we will consider it.

@@ -124,7 +124,8 @@ describe("ceremony routes", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: "admin-w",
       email: "admin-w@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       reg.user.id

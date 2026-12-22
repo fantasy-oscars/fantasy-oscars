@@ -51,7 +51,7 @@ function setCookieHeader(headers: Record<string, unknown>): string {
 async function register(username: string, password = "secret123") {
   const res = await request(app)
     .post("/auth/register")
-    .send({ username, email: `${username}@example.com`, password });
+    .send({ username, email: `${username}@example.com`, password, ageConfirmed: true });
   expect(res.status).toBe(201);
   return res.body.user as { id: number; username: string };
 }

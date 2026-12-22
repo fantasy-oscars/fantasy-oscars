@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Box, Button, Grid, Stack, Text, Title } from "@ui";
+import { Anchor, Box, Button, Checkbox, Grid, Stack, Text, Title } from "@ui";
 import type { ApiResult, FieldErrors } from "@/lib/types";
 import { FormField, FormStatus } from "@/shared/forms";
 import { StandardCard } from "@/primitives";
@@ -33,6 +33,20 @@ export function RegisterScreen(props: {
                 name="password"
                 type="password"
                 error={errors.password}
+              />
+              <Checkbox
+                name="ageConfirmed"
+                aria-required="true"
+                label={
+                  <>
+                    I confirm I am 13 or older (see our{" "}
+                    <Anchor component={Link} to="/terms" target="_blank">
+                      Terms
+                    </Anchor>
+                    )
+                  </>
+                }
+                error={errors.ageConfirmed}
               />
               <Button type="submit" loading={loading} variant="primary">
                 {loading ? "Creating..." : "Create account"}

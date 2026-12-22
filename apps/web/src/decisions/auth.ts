@@ -46,6 +46,8 @@ export function authFieldErrorMessage(field: string): string {
       return "Enter a valid email";
     case "password":
       return `Must be at least ${PASSWORD_MIN_LENGTH} characters`;
+    case "ageConfirmed":
+      return "Please confirm you are 13 or older";
     default:
       return "Invalid";
   }

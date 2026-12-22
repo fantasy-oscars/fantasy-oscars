@@ -43,7 +43,8 @@ async function makeAdmin(): Promise<{ userId: number; token: string }> {
     {
       username: `admin-${suffix}`,
       email: `admin-${suffix}@example.com`,
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     }
   );
   expect(regStatus, JSON.stringify(reg)).toBe(201);
@@ -190,7 +191,8 @@ describe("admin users delete route", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: `second-sa-${suffix}`,
       email: `second-sa-${suffix}@example.com`,
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(
       `UPDATE app_user SET is_admin = TRUE, admin_role = 'SUPER_ADMIN' WHERE id = $1`,
@@ -227,7 +229,8 @@ describe("admin users delete route", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: `sole-sa-${suffix}`,
       email: `sole-sa-${suffix}@example.com`,
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(
       `UPDATE app_user SET is_admin = TRUE, admin_role = 'SUPER_ADMIN' WHERE id = $1`,
@@ -1043,7 +1046,8 @@ describe("admin users delete route", () => {
     const { json: reg } = await post<{ user: { id: number } }>("/auth/register", {
       username: `operator-${suffix}`,
       email: `operator-${suffix}@example.com`,
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(
       `UPDATE app_user SET is_admin = TRUE, admin_role = 'OPERATOR' WHERE id = $1`,

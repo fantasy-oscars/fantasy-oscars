@@ -10,6 +10,7 @@ import {
 
 const MISSING = "Please fill in all required fields";
 const BAD_TYPE = "Please check your entries and try again";
+const AGE_CONFIRMATION = "Please confirm you are 13 or older";
 
 // A falsy value counts as missing; anything else of the wrong type is a type error.
 const requiredString = {
@@ -51,7 +52,9 @@ export const registerBodySchema = z.preprocess(
     .object({
       username: z.string(requiredString).min(1, MISSING),
       email: z.string(requiredString).min(1, MISSING),
-      password: z.string(requiredString).min(1, MISSING)
+      password: z.string(requiredString).min(1, MISSING),
+      // Intent confirmation only: checked at signup (must be literal true), never stored.
+      ageConfirmed: z.unknown().optional()
     })
     .superRefine((val, ctx) => {
       const fields = Array.from(
@@ -68,6 +71,13 @@ export const registerBodySchema = z.preprocess(
           code: "custom",
           message: "Some of the details you entered are not valid",
           params: { fields }
+        });
+      }
+      if (val.ageConfirmed !== true) {
+        ctx.addIssue({
+          code: "custom",
+          message: AGE_CONFIRMATION,
+          params: { fields: ["ageConfirmed"] }
         });
       }
     })

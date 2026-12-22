@@ -59,7 +59,8 @@ describe("auth integration", () => {
     const payload = {
       username: "user1",
       email: "user1@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     };
 
     const res = await post<{ user: { username: string } }>("/auth/register", payload);
@@ -77,11 +78,32 @@ describe("auth integration", () => {
     expect(rows[0].password_hash).toMatch(/^scrypt\$.+/);
   });
 
+  it("rejects registration without the age confirmation and creates no account", async () => {
+    const base = {
+      username: "minor1",
+      email: "minor1@example.com",
+      password: "secret123"
+    };
+    for (const extra of [{}, { ageConfirmed: false }, { ageConfirmed: "true" }]) {
+      const res = await post<{
+        error: { code: string; message: string; details?: { fields?: string[] } };
+      }>("/auth/register", { ...base, ...extra });
+      expect(res.status).toBe(400);
+      expect(res.json.error.code).toBe("VALIDATION_ERROR");
+      expect(res.json.error.details?.fields).toEqual(["ageConfirmed"]);
+    }
+    const { rows } = await db.pool.query(`SELECT 1 FROM app_user WHERE username = $1`, [
+      "minor1"
+    ]);
+    expect(rows).toHaveLength(0);
+  });
+
   it("rejects duplicate registrations", async () => {
     const payload = {
       username: "dupe",
       email: "dupe@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
     const res = await post<{ error: { code: string } }>("/auth/register", payload);
@@ -93,13 +115,15 @@ describe("auth integration", () => {
     await post("/auth/register", {
       username: "Alex",
       email: "user@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     });
 
     const handleDupe = await post<{ error: { code: string } }>("/auth/register", {
       username: "alex",
       email: "user2@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     });
     expect(handleDupe.status).toBe(409);
     expect(handleDupe.json.error.code).toBe("USER_EXISTS");
@@ -107,7 +131,8 @@ describe("auth integration", () => {
     const emailDupe = await post<{ error: { code: string } }>("/auth/register", {
       username: "alex3",
       email: "User@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     });
     expect(emailDupe.status).toBe(409);
     expect(emailDupe.json.error.code).toBe("USER_EXISTS");
@@ -117,7 +142,8 @@ describe("auth integration", () => {
     const payload = {
       username: "loginuser",
       email: "login@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
     const res = await post<{ user: { username: string } }>("/auth/login", {
@@ -150,7 +176,8 @@ describe("auth integration", () => {
     const payload = {
       username: "CaseUser",
       email: "CaseEmail@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
 
@@ -167,7 +194,8 @@ describe("auth integration", () => {
     const payload = {
       username: "badpw",
       email: "badpw@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
     const res = await post<{ error: { code: string } }>("/auth/login", {
@@ -182,7 +210,8 @@ describe("auth integration", () => {
     const payload = {
       username: "cookieuser",
       email: "cookie@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
     const res = await post<{ user: { username: string } }>("/auth/login", {
@@ -204,7 +233,8 @@ describe("auth integration", () => {
     const payload = {
       username: "ratelimit",
       email: "ratelimit@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
 
@@ -223,7 +253,8 @@ describe("auth integration", () => {
     const payload = {
       username: "logoutuser",
       email: "logout@example.com",
-      password: "pw123456"
+      password: "pw123456",
+      ageConfirmed: true
     };
     await post("/auth/register", payload);
     const res = await post<unknown>("/auth/login", {

@@ -54,7 +54,8 @@ describe("MVP end-to-end flow", () => {
     const adminReg = await postJson<{ user: { id: number } }>("/auth/register", {
       username: "admin-e2e",
       email: "admin-e2e@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     await db.pool.query(`UPDATE app_user SET is_admin = TRUE WHERE id = $1`, [
       adminReg.json.user.id
@@ -136,7 +137,8 @@ describe("MVP end-to-end flow", () => {
     const commishReg = await postJson<{ user: { id: number } }>("/auth/register", {
       username: "commish",
       email: "commish@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     const commishLogin = await postJson<{ user: { id: number } }>("/auth/login", {
       username: "commish",
@@ -146,7 +148,8 @@ describe("MVP end-to-end flow", () => {
     const memberReg = await postJson<{ user: { id: number } }>("/auth/register", {
       username: "member",
       email: "member@example.com",
-      password: "secret123"
+      password: "secret123",
+      ageConfirmed: true
     });
     const memberLogin = await postJson<unknown>("/auth/login", {
       username: "member",
