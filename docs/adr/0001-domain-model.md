@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted; the Category Edition uniqueness invariant is superseded in part (2026-12-21) by [migration 009](../../database/migrations/009_denormalize_category_edition.sql)
 
 ## Context
 
@@ -31,6 +31,9 @@ Document and “freeze” the canonical domain model for the Foundations & Guard
 
 - **Nomination subject exclusivity**: exactly one of film_id, song_id, performance_id is set (enforced via check constraint).
 - **Category Edition uniqueness**: one edition per ceremony/family (unique(ceremony_id, family_id)).
+
+  > Superseded 2026-12-21 in part: [migration 009](../../database/migrations/009_denormalize_category_edition.sql) dropped `category_edition_ceremony_id_family_id_key` and added unique(ceremony_id, code), so editions are unique per (ceremony, code). It also made `family_id` nullable with ON DELETE SET NULL.
+
 - **Season uniqueness**: at most one EXTANT season per (league, ceremony); cancelled seasons remain for history.
 - **Draft uniqueness per season**: one draft per season.
 - **Draft seat uniqueness**: unique(draft_id, seat_number) and unique(draft_id, league_member_id).

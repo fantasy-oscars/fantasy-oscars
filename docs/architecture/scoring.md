@@ -7,18 +7,24 @@ This page covers single-ceremony Seasons. Full seasons (Circuit leagues) score
 nominations and wins across many ceremonies from a derived ledger; see
 [Circuit, scoring and standings](circuit.md#scoring-and-standings).
 
-- **Standard** (`fixed`, default): +1 point for each winning nominee drafted.
-- **Negative** (`negative`): -1 point for each winning nominee drafted (avoid-winner mode).
+A category can have more than one winning nomination (ties are supported). Every
+drafted winning nomination scores under every strategy.
+
+- **Standard** (`fixed`, default): +1 point for each drafted nominee that wins.
+- **Negative** (`negative`): +points for each drafted nominee that wins and -points
+  for each drafted nominee that does not, where points is the result's `points` and
+  defaults to 1
+  (`negativeScoringStrategy` in `apps/api/src/domain/scoring.ts`).
 - **Category-weighted** (`category_weighted`): points are based on the season's
   per-category weights (integer, may be negative or zero).
   - Weights are constrained to `[-99, 99]`.
-  - A positive weight awards points for drafting the winner in that category.
-  - A negative weight penalizes drafting the winner in that category.
+  - A positive weight awards points for each drafted winning nominee in that category.
+  - A negative weight penalizes each drafted winning nominee in that category.
   - Zero means the category does not contribute to the total score.
 
 ## Results ingestion + standings
 
-- Ceremony winners are entered centrally (admin-only) and stored in `ceremony_winner` (one winning `nomination_id` per `category_edition`).
+- Ceremony winners are entered centrally (admin-only) and stored in `ceremony_winner` (one row per winning nomination; a `category_edition` can have several, because the only constraint is unique(`category_edition_id`, `nomination_id`)).
 - Standings are derived from winners for the season's ceremony; all seasons for that
   ceremony see the same winner set (subject to ceremony lifecycle).
 - Results are final once `ceremony.results_finalized_at` is set (finalize winners). The
