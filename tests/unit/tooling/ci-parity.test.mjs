@@ -276,3 +276,12 @@ test("the plan runs a shared command once and carries each step's env", () => {
     labels.includes("VISUAL_WORKERS=6 node tests/visual/run.mjs --tier assertions")
   );
 });
+
+test("ci.yml and codeql.yml limit the GITHUB_TOKEN with a workflow-level permissions block", () => {
+  const codeql = readFileSync(
+    new URL("../../../.github/workflows/codeql.yml", import.meta.url),
+    "utf8"
+  );
+  assert.match(WORKFLOW, /^permissions:\n {2}contents: read$/m);
+  assert.match(codeql, /^permissions:\n {2}security-events: write\n {2}contents: read\n {2}actions: read$/m);
+});

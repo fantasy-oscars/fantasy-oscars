@@ -2,6 +2,7 @@ import type { Router } from "express";
 import { AuthedRequest } from "../../auth/middleware.js";
 import { type DbClient, query } from "../../data/db.js";
 import { adminSearchQuery } from "@fantasy-oscars/shared/schemas";
+import { escapeLike } from "../../domain/search.js";
 import { parseQuery } from "../../utils/validate.js";
 
 export function registerAdminPeopleListRoute({
@@ -14,7 +15,7 @@ export function registerAdminPeopleListRoute({
   router.get("/people", async (req: AuthedRequest, res, next) => {
     try {
       const { q } = parseQuery(adminSearchQuery, req.query);
-      const like = q ? `%${q.replace(/%/g, "\\%").replace(/_/g, "\\_")}%` : null;
+      const like = q ? `%${escapeLike(q)}%` : null;
       const { rows } = await query(
         client,
         `SELECT id::int, full_name, tmdb_id::int, profile_url
