@@ -5,7 +5,7 @@ const SEARCH_TRANSLATE_FROM = "áàâäãåæçéèêëíìîïñóòôöõøœ�
 const SEARCH_TRANSLATE_TO = "aaaaaaaceeeeiiiinooooooosuuuuyy";
 
 export function escapeLike(input: string): string {
-  return input.replace(/%/g, "\\%").replace(/_/g, "\\_");
+  return input.replace(/[\\%_]/g, "\\$&");
 }
 
 export function normalizeForSearch(input: string): string {

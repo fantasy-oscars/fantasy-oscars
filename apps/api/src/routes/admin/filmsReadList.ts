@@ -2,7 +2,7 @@ import type express from "express";
 import type { Router } from "express";
 import type { AuthedRequest } from "../../auth/middleware.js";
 import { query, type DbClient } from "../../data/db.js";
-import { sqlNorm } from "../../domain/search.js";
+import { escapeLike, sqlNorm } from "../../domain/search.js";
 import { adminFilmsListQuery } from "@fantasy-oscars/shared/schemas";
 import { parseQuery } from "../../utils/validate.js";
 
@@ -24,7 +24,7 @@ export function registerAdminFilmsListRoute(args: {
           page,
           page_size: pageSize
         } = parseQuery(adminFilmsListQuery, req.query);
-        const like = q ? `%${q.replace(/%/g, "\\%").replace(/_/g, "\\_")}%` : null;
+        const like = q ? `%${escapeLike(q)}%` : null;
         const offset = (page - 1) * pageSize;
 
         const distinctYearsRes = await query<{ release_year: number }>(

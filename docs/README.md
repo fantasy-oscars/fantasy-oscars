@@ -24,6 +24,7 @@ Use this as the map. Start with the section that matches your intent.
   - [Debugging](runbooks/debugging.md)
 - **Security**
   - [Alert triage, December 2026](security/alert-triage-2026-12.md)
+  - [Code scanning triage, December 2026](security/code-scanning-triage-2026-12.md)
 - **Planning**
   - [Circuit competition: audit and plan](planning/series/plan.md)
   - [Circuit competition: product brief](planning/series/brief.md)

@@ -12,6 +12,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# No job writes to the repository; the visual jobs repeat this for clarity.
+permissions:
+  contents: read
+
 jobs:
   changes:
     runs-on: ubuntu-latest
