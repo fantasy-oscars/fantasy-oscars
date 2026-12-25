@@ -2874,9 +2874,25 @@ body[data-mantine-color-scheme="dark"] .dr-middle:focus-visible {
   border-radius: min(var(--fo-radius-small), 4px);
 }
 
+/* A checked box keeps the strong boundary (3:1 in every brand and mode), as the unchecked
+   box has; the check mark and the fill carry the state. */
 .mantine-Checkbox-input:checked {
   background: var(--fo-surface-card-primary);
-  border-color: var(--fo-border);
+  border-color: var(--brand-rule-strong);
+}
+
+/* Phone: the label row is the tap area, 44 px high; the box and track stay their size. */
+@media (max-width: 499.98px) {
+  .mantine-Checkbox-root,
+  .mantine-Switch-root {
+    min-height: var(--fo-touch-target);
+  }
+
+  .mantine-Checkbox-body,
+  .mantine-Switch-body {
+    align-items: center;
+    min-height: var(--fo-touch-target);
+  }
 }
 
 .mantine-Checkbox-icon {
