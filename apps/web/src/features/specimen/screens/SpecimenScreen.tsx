@@ -19,7 +19,7 @@ import {
 } from "@ui";
 import { Markdown } from "@ui/Markdown";
 import { Notification } from "@ui/Notification";
-import { BRAND_CATALOG, BRAND_IDS, DARK_MODE } from "@fantasy-oscars/shared/brands";
+import { BRAND_IDS } from "@fantasy-oscars/shared/brands";
 import { AppearanceSection } from "@/features/account/ui/AppearanceSection";
 import { deriveAppearanceView, type AppearanceState } from "@/decisions/appearance";
 import { ShellHeader } from "@/app/chrome/ui/ShellHeader";
@@ -167,18 +167,16 @@ function StaticHeader(props: {
 
 const APPEARANCE_DEFAULTS: AppearanceState["settings"] = {
   fixed: null,
-  mode: "theme",
+  filter: "either",
   excluded: [],
-  undiscoveredEnabled: true,
-  singleModePolicy: "own"
+  undiscoveredEnabled: true
 };
 
 /** The released-theme list the specimen shows: every brand, as in a test build. */
 function appearanceView(
   state: Partial<Omit<AppearanceState, "settings">> & {
     settings?: Partial<AppearanceState["settings"]>;
-  },
-  context: Parameters<typeof deriveAppearanceView>[1] = {}
+  }
 ) {
   return deriveAppearanceView(
     {
@@ -188,26 +186,20 @@ function appearanceView(
       ...state,
       settings: { ...APPEARANCE_DEFAULTS, ...state.settings }
     },
-    { enabled: BRAND_IDS, ...context }
+    { enabled: BRAND_IDS }
   );
 }
 
 const THREE_DISCOVERED = ["ballot", "noir", "festival"] as const;
 
-/** Noir offered in one mode only: the one case that shows the single-mode control. */
-const ONE_MODE_NOIR = BRAND_CATALOG.map((entry) =>
-  entry.id === "noir" ? { ...entry, modes: [DARK_MODE] as const } : entry
-);
-
 function AppearanceMatrix(props: { vertical: boolean }) {
   const { vertical } = props;
   const base = { vertical, onRetry: noop, statusText: "" };
   const handlers = {
-    onModeChange: noop,
+    onFilterChange: noop,
     onSelectionChange: noop,
     onFixedChange: noop,
-    onRandomChange: noop,
-    onPolicyChange: noop
+    onRandomChange: noop
   };
   const cells: Array<{
     label: string;
@@ -237,12 +229,12 @@ function AppearanceMatrix(props: { vertical: boolean }) {
       view: appearanceView({ settings: { undiscoveredEnabled: false } })
     },
     {
-      label: "single-mode control",
-      id: "conflict",
-      view: appearanceView(
-        { discovered: [...THREE_DISCOVERED], settings: { mode: "dark" } },
-        { catalog: ONE_MODE_NOIR }
-      )
+      label: "dark filter",
+      id: "filtered",
+      view: appearanceView({
+        discovered: [...THREE_DISCOVERED],
+        settings: { filter: "dark" }
+      })
     },
     {
       label: "save failed",

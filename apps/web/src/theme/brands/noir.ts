@@ -1,4 +1,4 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { BARLOW, BODONI, INTER } from "./stacks";
 
 // A title card: black and white, condensed uppercase type, square edges. Values
@@ -21,31 +21,6 @@ const dark: ColorSlots = {
   focusRing: "#f2f2f2"
 };
 
-const light: ColorSlots = {
-  page: "#f4f4f4",
-  surface: "#ffffff",
-  raised: "#ffffff",
-  sunken: "#e9e9e9",
-  text: "#111111",
-  muted: "#5a5a5a",
-  faint: "#bbbbbb",
-  rule: "#d0d0d0",
-  ruleStrong: "#828282",
-  primary: "#111111",
-  onPrimary: "#f4f4f4",
-  accent: "#62666d",
-  link: "#111111",
-  linkHover: "#5c6067",
-  focusRing: "#111111"
-};
-
-const lightShadows: ShadowSlots = {
-  card: "0 0 0 1px #d0d0d0",
-  raised: "0 0 0 1px #828282",
-  overlay: "0 0 0 1px #828282",
-  hero: "0 0 0 0 transparent"
-};
-
 const darkShadows: ShadowSlots = {
   card: "0 0 0 1px #2e2e2e",
   raised: "0 0 0 1px #6c6c6c",
@@ -53,12 +28,20 @@ const darkShadows: ShadowSlots = {
   hero: "0 0 0 0 transparent"
 };
 
+// An open hero (no panel); the inverted icon is the page's own black and white.
+const roles: RoleSlots = {
+  heroPanel: null,
+  invertedIconPage: "#0b0b0b",
+  invertedIconText: "#f2f2f2",
+  neutralFocusRing: "#f2f2f2"
+};
+
 export const noir: BrandDefinition = {
   id: "noir",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "dark",
+  colors: dark,
+  shadows: darkShadows,
+  roles,
   type: {
     displayFont: BARLOW,
     bodyFont: INTER,

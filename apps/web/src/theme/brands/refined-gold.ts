@@ -1,26 +1,8 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { CINZEL, FRAUNCES, INTER } from "./stacks";
 
 // Warm editorial look: ivory paper, warm ink, one metal. Values follow
 // docs/design/prescriptions/02-brand-tokens.md (3.4, option 1).
-const dark: ColorSlots = {
-  page: "#12110f",
-  surface: "#26231f",
-  raised: "#1c1a17",
-  sunken: "#26231f",
-  text: "#f3eee3",
-  muted: "#a89f8e",
-  faint: "#4a443a",
-  rule: "#36312a",
-  ruleStrong: "#716e68",
-  primary: "#e2c25a",
-  onPrimary: "#12110f",
-  accent: "#e2c25a",
-  link: "#e2c25a",
-  linkHover: "#f0d67e",
-  focusRing: "#f3eee3"
-};
-
 const light: ColorSlots = {
   page: "#fbf8f1",
   surface: "#f3eee2",
@@ -48,21 +30,22 @@ const lightShadows: ShadowSlots = {
   hero: "0 1px 2px rgba(60, 45, 10, 0.06), 0 8px 20px rgba(60, 45, 10, 0.08)"
 };
 
-const darkShadows: ShadowSlots = {
-  card: "0 0 0 1px #36312a, 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 16px rgba(0, 0, 0, 0.28)",
-  raised:
-    "0 0 0 1px #4a443a, 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.35)",
-  overlay: "0 0 0 1px #716e68, 0 16px 40px rgba(0, 0, 0, 0.5)",
-  hero: "0 0 0 1px #6b5a2a, 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 20px rgba(0, 0, 0, 0.35)"
+// The hero is a warm near-black panel with ivory ink and the gold tone; the
+// inverted icon is an ivory glyph on that near-black.
+const roles: RoleSlots = {
+  heroPanel: { panel: "#26231f", ink: "#f3eee3", muted: "#a89f8e", tone: "#e2c25a" },
+  invertedIconPage: "#12110f",
+  invertedIconText: "#f3eee3",
+  neutralFocusRing: "#1c1a16"
 };
 
 /** The original brand and the default. */
 export const refinedGold: BrandDefinition = {
   id: "refined-gold",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "light",
+  colors: light,
+  shadows: lightShadows,
+  roles,
   type: {
     displayFont: CINZEL,
     bodyFont: INTER,

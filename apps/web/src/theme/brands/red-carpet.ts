@@ -1,4 +1,4 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { DMSANS, PLAYFAIR } from "./stacks";
 
 // Premiere night: near-black with velvet and gold, tight corners, hairlines instead
@@ -22,31 +22,6 @@ const dark: ColorSlots = {
   focusRing: "#f5ede6"
 };
 
-const light: ColorSlots = {
-  page: "#f7f0ea",
-  surface: "#ffffff",
-  raised: "#ffffff",
-  sunken: "#efe4dc",
-  text: "#1e1416",
-  muted: "#6e5a58",
-  faint: "#c1b9b5",
-  rule: "#e2d2c8",
-  ruleStrong: "#88807e",
-  primary: "#d4af37",
-  onPrimary: "#1a1214",
-  accent: "#6e1a26",
-  link: "#7c5e10",
-  linkHover: "#5e480c",
-  focusRing: "#1e1416"
-};
-
-const lightShadows: ShadowSlots = {
-  card: "0 0 0 1px #e2d2c8",
-  raised: "0 0 0 1px #88807e",
-  overlay: "0 0 0 1px #88807e",
-  hero: "0 0 0 1px #8e2a3a"
-};
-
 const darkShadows: ShadowSlots = {
   card: "0 0 0 1px #3a2a2d",
   raised: "0 0 0 1px #6d6865",
@@ -54,12 +29,25 @@ const darkShadows: ShadowSlots = {
   hero: "0 0 0 1px #8e2a3a"
 };
 
+// The hero is a velvet panel with blush ink and a gold tone.
+const roles: RoleSlots = {
+  heroPanel: {
+    panel: "#6e1a26",
+    ink: "#f7f0ea",
+    muted: "rgba(247, 240, 234, 0.9)",
+    tone: "#e2c25a"
+  },
+  invertedIconPage: "#0f0b0c",
+  invertedIconText: "#f5ede6",
+  neutralFocusRing: "#f5ede6"
+};
+
 export const redCarpet: BrandDefinition = {
   id: "red-carpet",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "dark",
+  colors: dark,
+  shadows: darkShadows,
+  roles,
   type: {
     displayFont: PLAYFAIR,
     bodyFont: DMSANS,

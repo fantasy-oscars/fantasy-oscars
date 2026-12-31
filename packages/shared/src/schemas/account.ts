@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MODE_PREFERENCES, SINGLE_MODE_POLICIES } from "../appearance.js";
+import { POOL_FILTERS } from "../appearance.js";
 import { BRAND_IDS, BRAND_MODES } from "../brands.js";
 
 export const brandPreferenceSchema = z.enum([...BRAND_MODES, ...BRAND_IDS], {
@@ -37,14 +37,10 @@ export const updatePreferencesBodySchema = z
   .object({
     brand_preference: brandPreferenceSchema.nullable().optional(),
     mode_preference: z
-      .enum(MODE_PREFERENCES, { error: "Choose light, dark or theme default" })
-      .nullable()
+      .enum(POOL_FILTERS, { error: "Choose light, dark or either" })
       .optional(),
     random_excluded_brands: brandIdList.optional(),
     undiscovered_enabled: z.boolean({ error: "Choose on or off" }).optional(),
-    single_mode_policy: z
-      .enum(SINGLE_MODE_POLICIES, { error: "Choose own or exclude" })
-      .optional(),
     add_discovered_brands: brandIdList.optional(),
     daily_draw: dailyDrawSchema.optional()
   })

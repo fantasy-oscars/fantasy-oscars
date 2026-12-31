@@ -2,12 +2,7 @@ import type { ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  BRAND_IDS,
-  DARK_MODE,
-  LIGHT_MODE,
-  type BrandId
-} from "@fantasy-oscars/shared/brands";
+import { BRAND_IDS, LIGHT_MODE, type BrandId } from "@fantasy-oscars/shared/brands";
 import type { AuthUser } from "@/auth/context";
 import type { AppearancePatch } from "@/decisions/appearance";
 import { queryKeys } from "@/orchestration/query/keys";
@@ -21,10 +16,9 @@ function account(over: Partial<AuthUser> = {}): AuthUser {
     sub: "7",
     brand_preference: null,
     appearance: {
-      mode_preference: "theme",
+      mode_preference: "either",
       random_excluded_brands: [],
       undiscovered_enabled: true,
-      single_mode_policy: "own",
       discovered_brands: ["ballot", "noir"],
       daily_draw: null
     },
@@ -82,16 +76,17 @@ describe("useAppearanceOrchestration", () => {
     vi.restoreAllMocks();
   });
 
-  it("a Mode change shows at once, saves, updates the session and the snapshot", async () => {
+  it("a filter change saves and updates the session and the snapshot", async () => {
     const user = account();
     const send = vi.fn(async () => saved(user, { mode_preference: "dark" }));
     const { result, show, client } = setup(user, send);
 
-    expect(result.current.view.mode.value).toBe("theme");
-    act(() => result.current.change({ kind: "mode", mode: "dark" }));
+    expect(result.current.view.filter.value).toBe("either");
+    act(() => result.current.change({ kind: "filter", filter: "dark" }));
 
-    expect(show).toHaveBeenCalledWith("ballot", DARK_MODE);
-    expect(result.current.view.mode.value).toBe("dark");
+    // Under Random the page waits for the next draw.
+    expect(show).not.toHaveBeenCalled();
+    expect(result.current.view.filter.value).toBe("dark");
     await waitFor(() => expect(result.current.status).toBe("saved"));
     expect(send).toHaveBeenCalledWith({ mode_preference: "dark" });
     expect(
@@ -112,9 +107,9 @@ describe("useAppearanceOrchestration", () => {
         })
     );
     const { result } = setup(user, send);
-    act(() => result.current.change({ kind: "policy", policy: "exclude" }));
+    act(() => result.current.change({ kind: "filter", filter: "light" }));
     expect(result.current.status).toBe("saving");
-    await act(async () => finish(saved(user, { single_mode_policy: "exclude" })));
+    await act(async () => finish(saved(user, { mode_preference: "light" })));
     expect(result.current.status).toBe("saved");
   });
 
@@ -126,18 +121,16 @@ describe("useAppearanceOrchestration", () => {
       .mockResolvedValueOnce(saved(user, { mode_preference: "dark" }));
     const { result, show } = setup(user, send);
 
-    act(() => result.current.change({ kind: "mode", mode: "dark" }));
-    expect(show).toHaveBeenLastCalledWith("ballot", DARK_MODE);
+    act(() => result.current.change({ kind: "filter", filter: "dark" }));
 
     await waitFor(() => expect(result.current.failed).toBe(true));
-    expect(result.current.view.mode.value).toBe("theme");
-    // Ballot's saved mode is Theme default, which is light.
+    expect(result.current.view.filter.value).toBe("either");
     expect(show).toHaveBeenLastCalledWith("ballot", LIGHT_MODE);
     expect(result.current.status).toBe("idle");
 
     act(() => result.current.retry());
-    expect(show).toHaveBeenLastCalledWith("ballot", DARK_MODE);
-    expect(result.current.view.mode.value).toBe("dark");
+    expect(show).toHaveBeenLastCalledWith("ballot", LIGHT_MODE);
+    expect(result.current.view.filter.value).toBe("dark");
     await waitFor(() => expect(result.current.failed).toBe(false));
     expect(send).toHaveBeenLastCalledWith({ mode_preference: "dark" });
   });
@@ -227,15 +220,15 @@ describe("useAppearanceOrchestration", () => {
       )
       .mockImplementation(async (patch) => saved(user, { ...patch }));
     const { result } = setup(user, send);
-    act(() => result.current.change({ kind: "mode", mode: "dark" }));
-    act(() => result.current.change({ kind: "policy", policy: "exclude" }));
-    act(() => result.current.change({ kind: "mode", mode: "light" }));
+    act(() => result.current.change({ kind: "filter", filter: "dark" }));
+    act(() => result.current.change({ kind: "random-list", value: ["undiscovered"] }));
+    act(() => result.current.change({ kind: "filter", filter: "light" }));
     expect(send).toHaveBeenCalledTimes(1);
     await act(async () => finish(saved(user, { mode_preference: "dark" })));
     await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send).toHaveBeenLastCalledWith({
       mode_preference: "light",
-      single_mode_policy: "exclude"
+      random_excluded_brands: ["noir"]
     });
   });
 });

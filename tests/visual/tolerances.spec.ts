@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { BRANDS, MODES, VIEWPORTS, type Mode } from "./matrix";
+import { BRANDS, VIEWPORTS, modesOf } from "./matrix";
 import {
   freezeClock,
   installNetworkGuards,
@@ -17,9 +17,10 @@ import { judgeCell, type AxeFinding, type Failure } from "./tolerances/judge";
 import { allowanceMatches, TOLERANCE_ALLOWLIST } from "./tolerances/allowlist";
 import { writeToleranceResult } from "./tolerances/results";
 
-// Tolerance tier: the specimen measured in every brand, mode and viewport against the
-// declarative spec (tolerances/spec.ts). One page per brand and viewport; the second
-// mode is repainted in place. Every failure of a cell is reported in one message.
+// Tolerance tier: the specimen measured in every brand, in each mode it offers (from the
+// brand catalog), and viewport against the declarative spec (tolerances/spec.ts). One page
+// per brand and viewport; any further mode is repainted in place. Every failure of a cell
+// is reported in one message.
 //
 // Triage and the mutation pass, both inert unless set:
 //   VISUAL_TOLERANCE_MUTATION       CSS text injected after the specimen loads, before it is
@@ -60,13 +61,14 @@ async function axeFindings(page: Page): Promise<AxeFinding[]> {
 }
 
 for (const brand of BRANDS) {
+  const modes = modesOf(brand);
   for (const viewportName of ["desktop", "mobile"] as const) {
     test.describe(`tolerances ${brand.id} ${viewportName}`, () => {
-      test.use({ viewport: VIEWPORTS[viewportName], colorScheme: MODES[0] });
+      test.use({ viewport: VIEWPORTS[viewportName], colorScheme: modes[0] });
 
-      test("every component in range, both modes", async ({ page, context }) => {
+      test("every component in range, in each mode", async ({ page, context }) => {
         const blocked = await installNetworkGuards(context);
-        await selectAppearance(context, brand.slug, MODES[0]);
+        await selectAppearance(context, brand.slug, modes[0]!);
         const inFlight = trackInFlight(page);
         await freezeClock(page);
         await page.goto("/__specimen");
@@ -83,8 +85,8 @@ for (const brand of BRANDS) {
         if (mutation) await page.addStyleTag({ content: mutation });
 
         const failures: Failure[] = [];
-        for (const mode of MODES as readonly Mode[]) {
-          if (mode !== MODES[0]) await switchAppearance(page, brand.slug, mode);
+        for (const mode of modes) {
+          if (mode !== modes[0]) await switchAppearance(page, brand.slug, mode);
           await settle(page, inFlight, SETTLE);
           const cell = await measureCell(page);
           const fonts = await usedFonts(page, context, cell.samples);

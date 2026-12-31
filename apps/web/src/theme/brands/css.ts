@@ -6,6 +6,7 @@ import {
   MODES,
   SHADOW_SLOTS,
   type BrandDefinition,
+  type HeroPanelSlots,
   type Mode,
   type ColorSlot,
   type NavActiveColor,
@@ -19,6 +20,9 @@ type Declarations = Array<[name: string, value: string]>;
 const LIGHT = '[data-mantine-color-scheme="light"]';
 // Dark is the unscoped default, as before brands (Mantine's :root values were dark).
 const DARK = `:not(${LIGHT})`;
+
+/** The colour-scheme selector of each mode. */
+const SCHEME: Record<Mode, string> = { light: LIGHT, dark: DARK };
 
 export function kebab(name: string): string {
   return name.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
@@ -129,33 +133,27 @@ function derivedDeclarations(brand: BrandDefinition): Declarations {
 /** Lowest contrast the wordmark's tone colour may have against the hero surface (display-size text). */
 export const HERO_TONE_MIN_CONTRAST = 3;
 
+/** The hero panel's colours; a panel hero without them is a definition error. */
+export function heroPanelSlots(brand: BrandDefinition): HeroPanelSlots {
+  const slots = brand.roles.heroPanel;
+  if (!slots) {
+    throw new Error(
+      `Brand "${brand.id}": a ${brand.home.heroSurface} hero needs roles.heroPanel`
+    );
+  }
+  return slots;
+}
+
 /**
  * The wordmark's tone colour on the Home hero. An open hero sits on the page, so it
- * takes the header's colour. A panel keeps one colour in both modes, so the tone
- * takes whichever mode's value of its slot reads on that panel at 3:1, the panel's
- * own mode first. When neither does (an accent tone on the accent panel), the second
- * word takes the hero ink and keeps only its style or weight.
+ * takes the header's colour. A panel takes its own `tone` slot. When that is null
+ * (no value of the tone reads on the panel), the second word takes the hero ink
+ * and keeps only its style or weight.
  */
 export function heroToneColor(brand: BrandDefinition): string {
   const { home, wordmark } = brand;
   if (home.heroSurface === "open") return colorRef(wordmark.toneColor);
-  const panel =
-    home.heroSurface === "darkPanel"
-      ? brand.modes.dark.colors.surface
-      : brand.modes.light.colors.accent;
-  const order: Mode[] =
-    home.heroSurface === "darkPanel" ? ["dark", "light"] : ["light", "dark"];
-  const value = (mode: Mode) =>
-    wordmark.toneColor === "gold"
-      ? sharedByMode[mode]["--fo-win-gold-text"]
-      : brand.modes[mode].colors[wordmark.toneColor];
-  const mode = order.find(
-    (m) => contrastRatio(value(m), panel) >= HERO_TONE_MIN_CONTRAST
-  );
-  if (!mode) return "inherit";
-  return wordmark.toneColor === "gold"
-    ? value(mode)
-    : `var(--brand-${mode}-${kebab(wordmark.toneColor)})`;
+  return heroPanelSlots(brand).tone ? "var(--brand-hero-tone)" : "inherit";
 }
 
 /** Lowest contrast the side column's eyebrow heading may have against the page to take `accent`. */
@@ -163,22 +161,17 @@ export const ASIDE_EYEBROW_MIN_CONTRAST = 4.5;
 
 /**
  * The Home accent ink on the hero: the shared ceremony gold. On a panel it takes
- * whichever mode's gold reads at 3:1, the panel's own mode first. Null when
+ * whichever shared gold reads best on the panel, if that reaches 3:1. Null when
  * neither does; the second word then keeps the wordmark's tone.
  */
 export function heroAccentColor(brand: BrandDefinition): string | null {
   const { home } = brand;
   if (home.heroSurface === "open") return colorRef("gold");
-  const panel =
-    home.heroSurface === "darkPanel"
-      ? brand.modes.dark.colors.surface
-      : brand.modes.light.colors.accent;
-  const order: Mode[] =
-    home.heroSurface === "darkPanel" ? ["dark", "light"] : ["light", "dark"];
-  const gold = order
-    .map((m) => sharedByMode[m]["--fo-win-gold-text"])
-    .find((value) => contrastRatio(value, panel) >= HERO_TONE_MIN_CONTRAST);
-  return gold ?? null;
+  const { panel } = heroPanelSlots(brand);
+  const best = MODES.map((m) => sharedByMode[m]["--fo-win-gold-text"] as string)
+    .map((value) => ({ value, ratio: contrastRatio(value, panel) }))
+    .sort((a, b) => b.ratio - a.ratio)[0]!;
+  return best.ratio >= HERO_TONE_MIN_CONTRAST ? best.value : null;
 }
 
 /**
@@ -197,21 +190,21 @@ export function shadowRingColor(shadow: string): string | null {
 }
 
 /**
- * The 1 px edge above and below a `band` hero, per mode: the hero shadow's ring
- * colour, or `ruleStrong` when that shadow has no ring.
+ * The 1 px edge above and below a `band` hero: the hero shadow's ring colour, or
+ * `ruleStrong` when that shadow has no ring.
  */
-export function bandEdgeColor(brand: BrandDefinition, mode: Mode): string {
-  const { colors, shadows } = brand.modes[mode];
+export function bandEdgeColor(brand: BrandDefinition): string {
+  const { colors, shadows } = brand;
   return shadowRingColor(shadows.hero) ?? colors.ruleStrong;
 }
 
-/** Per-mode Home properties, under the active-mode names only. */
-function homeModeDeclarations(brand: BrandDefinition, mode: Mode): Declarations {
-  const { colors } = brand.modes[mode];
+/** Home properties that depend on the palette. */
+function homeModeDeclarations(brand: BrandDefinition): Declarations {
+  const { colors } = brand;
   const accentReads =
     contrastRatio(colors.accent, colors.page) >= ASIDE_EYEBROW_MIN_CONTRAST;
   return [
-    ["--brand-home-band-edge", bandEdgeColor(brand, mode)],
+    ["--brand-home-band-edge", bandEdgeColor(brand)],
     [
       "--brand-home-aside-heading-color",
       brand.home.asideHeading === "eyebrow"
@@ -243,26 +236,11 @@ function homeDeclarations(brand: BrandDefinition): Declarations {
     home.heroTone.style === "italic" || twoTone === "italic" || twoTone === "colourItalic"
       ? "italic"
       : "normal";
-  const heroBg = {
-    darkPanel: "var(--brand-dark-surface)",
-    accentPanel: "var(--brand-light-accent)",
-    open: "transparent"
-  }[home.heroSurface];
-  const heroFg = {
-    darkPanel: "var(--brand-dark-text)",
-    accentPanel: "var(--brand-light-page)",
-    open: "var(--brand-text)"
-  }[home.heroSurface];
-  const heroFgRgb = {
-    darkPanel: "var(--brand-dark-text-rgb)",
-    accentPanel: "var(--brand-light-page-rgb)",
-    open: "var(--brand-text-rgb)"
-  }[home.heroSurface];
-  const heroMuted = {
-    darkPanel: "var(--brand-dark-muted)",
-    accentPanel: "rgba(var(--brand-light-page-rgb), 0.9)",
-    open: "var(--brand-muted)"
-  }[home.heroSurface];
+  // A panel hero paints the hero panel slots; an open hero sits on the page.
+  const heroBg = panel ? "var(--brand-hero-panel)" : "transparent";
+  const heroFg = panel ? "var(--brand-hero-ink)" : "var(--brand-text)";
+  const heroFgRgb = panel ? "var(--brand-hero-ink-rgb)" : "var(--brand-text-rgb)";
+  const heroMuted = panel ? "var(--brand-hero-muted)" : "var(--brand-muted)";
   const openRule =
     shape.ruleStyle === "double"
       ? "3px double var(--brand-text)"
@@ -380,7 +358,7 @@ function homeDeclarations(brand: BrandDefinition): Declarations {
   ];
 }
 
-/** Tab tones whose edge colour is resolved per brand and mode. */
+/** Tab tones whose edge colour is resolved per brand. */
 export const ROOM_TAB_EDGE_TONES = ["on-primary", "on-danger"] as const;
 export type RoomTabEdgeTone = (typeof ROOM_TAB_EDGE_TONES)[number];
 
@@ -401,12 +379,8 @@ export function roomTabRing(room: RoomSlots): { ring: number; drop: number } {
  * `ringColor`, `text`, `ruleStrong` that reaches 3:1 against both the fill and
  * the page. Returns undefined when none does.
  */
-export function pickTabEdge(
-  brand: BrandDefinition,
-  mode: Mode,
-  fill: string
-): ColorSlot | undefined {
-  const { colors } = brand.modes[mode];
+export function pickTabEdge(brand: BrandDefinition, fill: string): ColorSlot | undefined {
+  const { colors } = brand;
   const candidates: ColorSlot[] = [brand.room.edge.ringColor, "text", "ruleStrong"];
   return candidates.find(
     (slot) =>
@@ -415,23 +389,17 @@ export function pickTabEdge(
   );
 }
 
-function resolveTabEdge(
-  brand: BrandDefinition,
-  mode: Mode,
-  tone: RoomTabEdgeTone
-): ColorSlot {
+function resolveTabEdge(brand: BrandDefinition, tone: RoomTabEdgeTone): ColorSlot {
   const fill =
-    tone === "on-primary"
-      ? brand.modes[mode].colors.primary
-      : sharedConstants["--fo-danger"];
-  const picked = pickTabEdge(brand, mode, fill);
+    tone === "on-primary" ? brand.colors.primary : sharedConstants["--fo-danger"];
+  const picked = pickTabEdge(brand, fill);
   if (picked) return picked;
   // Brands whose tab edge draws no ring never read this value.
   if (brand.room.tabEdge !== "ring" && brand.room.tabEdge !== "drop") {
     return brand.room.edge.ringColor;
   }
   throw new Error(
-    `Brand "${brand.id}" (${mode}): no tab edge colour reaches ${ROOM_TAB_EDGE_MIN_CONTRAST}:1 on the ${tone} tab; choose another tabEdge`
+    `Brand "${brand.id}": no tab edge colour reaches ${ROOM_TAB_EDGE_MIN_CONTRAST}:1 on the ${tone} tab; choose another tabEdge`
   );
 }
 
@@ -467,10 +435,10 @@ function roomDeclarations(brand: BrandDefinition): Declarations {
   ];
 }
 
-/** Derived draft-room properties that differ by mode. */
-function roomModeDeclarations(brand: BrandDefinition, mode: Mode): Declarations {
+/** Derived draft-room properties that depend on the palette and its mode. */
+function roomModeDeclarations(brand: BrandDefinition): Declarations {
   const { room } = brand;
-  const alpha = mode === "light" ? "0.05" : "0.28";
+  const alpha = brand.mode === "light" ? "0.05" : "0.28";
   const depth = {
     none: "0 0 0 0 transparent",
     soft: `0 1px 2px rgba(0, 0, 0, ${alpha}), 0 6px 16px rgba(0, 0, 0, ${alpha})`,
@@ -480,30 +448,51 @@ function roomModeDeclarations(brand: BrandDefinition, mode: Mode): Declarations 
   return [
     ["--brand-room-depth", depth],
     ["--brand-room-tab-edge", `var(--brand-${kebab(room.edge.ringColor)})`],
-    ["--brand-room-tab-edge-on-primary", ref(resolveTabEdge(brand, mode, "on-primary"))],
-    ["--brand-room-tab-edge-on-danger", ref(resolveTabEdge(brand, mode, "on-danger"))]
+    ["--brand-room-tab-edge-on-primary", ref(resolveTabEdge(brand, "on-primary"))],
+    ["--brand-room-tab-edge-on-danger", ref(resolveTabEdge(brand, "on-danger"))]
   ];
 }
 
-function modeDeclarations(
-  brand: BrandDefinition,
-  mode: Mode,
-  prefix: string
-): Declarations {
+/** The palette, its shadows and what derives from them. */
+function modeDeclarations(brand: BrandDefinition): Declarations {
   const out: Declarations = [];
-  const { colors, shadows } = brand.modes[mode];
+  const { colors, shadows } = brand;
   for (const slot of COLOR_SLOTS) {
-    out.push([`${prefix}${kebab(slot)}`, colors[slot]]);
-    out.push([`${prefix}${kebab(slot)}-rgb`, colorChannels(colors[slot])]);
+    out.push([`--brand-${kebab(slot)}`, colors[slot]]);
+    out.push([`--brand-${kebab(slot)}-rgb`, colorChannels(colors[slot])]);
   }
   for (const slot of SHADOW_SLOTS) {
-    out.push([`${prefix}shadow-${slot}`, shadows[slot]]);
+    out.push([`--brand-shadow-${slot}`, shadows[slot]]);
   }
-  // The room's per-mode properties are only meaningful under the active-mode names.
-  if (prefix === "--brand-") {
-    out.push(...roomModeDeclarations(brand, mode));
-    out.push(...homeModeDeclarations(brand, mode));
-  }
+  out.push(...roomModeDeclarations(brand));
+  out.push(...homeModeDeclarations(brand));
+  return out;
+}
+
+/** The role slots, under their role names (see RoleSlots). */
+function roleDeclarations(brand: BrandDefinition): Declarations {
+  const { heroPanel, invertedIconPage, invertedIconText, neutralFocusRing } = brand.roles;
+  // Every brand declares the same set, so no value leaks in from the default
+  // brand. An open hero sits on the page, so its hero slots are the page's own.
+  const { colors } = brand;
+  const panel = heroPanel ?? {
+    panel: colors.page,
+    ink: colors.text,
+    muted: colors.muted,
+    tone: null
+  };
+  const out: Declarations = [
+    ["--brand-hero-panel", panel.panel],
+    ["--brand-hero-ink", panel.ink],
+    ["--brand-hero-ink-rgb", colorChannels(panel.ink)],
+    ["--brand-hero-muted", panel.muted],
+    ["--brand-hero-tone", panel.tone ?? panel.ink]
+  ];
+  out.push(
+    ["--brand-inverted-icon-page", invertedIconPage],
+    ["--brand-inverted-icon-text", invertedIconText],
+    ["--brand-neutral-focus-ring-rgb", colorChannels(neutralFocusRing)]
+  );
   return out;
 }
 
@@ -550,11 +539,7 @@ function commonDeclarations(brand: BrandDefinition): Declarations {
   out.push(...derivedDeclarations(brand));
   out.push(...homeDeclarations(brand));
   out.push(...roomDeclarations(brand));
-  // Both modes are always addressable by name, for tokens that mean "the dark
-  // page" regardless of the active mode.
-  for (const mode of MODES) {
-    out.push(...modeDeclarations(brand, mode, `--brand-${mode}-`));
-  }
+  out.push(...roleDeclarations(brand));
   return out;
 }
 
@@ -563,44 +548,37 @@ function block(selector: string, decls: Declarations): string {
   return `${selector} {\n${body}\n}`;
 }
 
-function brandBlocks(
-  brand: BrandDefinition,
-  scope: string,
-  extra: { common?: Declarations; dark?: Declarations; light?: Declarations } = {}
-): string[] {
-  return [
-    block(scope, [...(extra.common ?? []), ...commonDeclarations(brand)]),
-    block(`${scope}${DARK}`, [
-      ...modeDeclarations(brand, "dark", "--brand-"),
-      ...(extra.dark ?? [])
-    ]),
-    block(`${scope}${LIGHT}`, [
-      ...modeDeclarations(brand, "light", "--brand-"),
-      ...(extra.light ?? [])
-    ])
-  ];
+/** Everything a brand declares, in one list. */
+function brandDeclarations(brand: BrandDefinition): Declarations {
+  return [...commonDeclarations(brand), ...modeDeclarations(brand)];
 }
 
 /**
- * Stylesheet for all brands. The unscoped `:root` blocks carry `fallback`'s
- * values, so the first paint (before `data-brand` is set) and any unknown brand
- * render the fallback.
+ * Stylesheet for all brands: one block per brand, under its own colour scheme
+ * only. The unscoped `:root` block carries `fallback`'s values in full, so the
+ * first paint (before `data-brand` is set) and any unknown brand render the
+ * fallback in any scheme. The shared colours that differ by scheme follow the
+ * scheme, because brands of either mode read them.
  */
 export function generateBrandCss(
   brands: readonly BrandDefinition[],
   fallback: BrandDefinition
 ): string {
-  const shared = {
-    common: Object.entries(sharedConstants) as Declarations,
-    dark: Object.entries(sharedByMode.dark) as Declarations,
-    light: Object.entries(sharedByMode.light) as Declarations
-  };
   const parts = [
     "/* Generated from src/theme/brands. Do not edit. */",
-    ...brandBlocks(fallback, ":root", shared)
+    block(":root", [
+      ...(Object.entries(sharedConstants) as Declarations),
+      ...(Object.entries(sharedByMode[fallback.mode]) as Declarations),
+      ...brandDeclarations(fallback)
+    ])
   ];
+  for (const mode of MODES) {
+    if (mode === fallback.mode) continue;
+    parts.push(block(`:root${SCHEME[mode]}`, Object.entries(sharedByMode[mode])));
+  }
   for (const brand of brands) {
-    parts.push(...brandBlocks(brand, `:root[data-brand="${brand.id}"]`));
+    const selector = `:root[data-brand="${brand.id}"]${SCHEME[brand.mode]}`;
+    parts.push(block(selector, brandDeclarations(brand)));
   }
   return `${parts.join("\n\n")}\n`;
 }

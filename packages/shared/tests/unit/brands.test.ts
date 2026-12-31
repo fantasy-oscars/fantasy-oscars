@@ -92,6 +92,10 @@ describe("brand catalog", () => {
       const bases = entry.modes.map((mode) => mode.base);
       expect(new Set(bases).size).toBe(bases.length);
     }
+    // Each Ceremony theme has only its primary mode.
+    for (const entry of BRAND_CATALOG.filter((e) => e.collection === "ceremony")) {
+      expect(entry.modes, entry.id).toHaveLength(1);
+    }
     const primary = Object.fromEntries(BRAND_CATALOG.map((e) => [e.id, e.modes[0].base]));
     expect(primary).toEqual({
       "refined-gold": "light",

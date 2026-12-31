@@ -1,26 +1,8 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { ARCHIVO, PLEX } from "./stacks";
 
 // A contact sheet on a light table: black frames, mono titles, a cherry grease
 // pencil. Values follow docs/design/prescriptions/02-brand-tokens.md (3.10).
-const dark: ColorSlots = {
-  page: "#170f10",
-  surface: "#221718",
-  raised: "#221718",
-  sunken: "#2c1f20",
-  text: "#f2e6e4",
-  muted: "#b49a98",
-  faint: "#6e5254",
-  rule: "#4a3537",
-  ruleStrong: "#756b6b",
-  primary: "#f2e6e4",
-  onPrimary: "#170f10",
-  accent: "#f0566a",
-  link: "#f2e6e4",
-  linkHover: "#b49a98",
-  focusRing: "#f2e6e4"
-};
-
 const light: ColorSlots = {
   page: "#ecedea",
   surface: "#ffffff",
@@ -47,19 +29,20 @@ const lightShadows: ShadowSlots = {
   hero: "inset 0 0 0 6px #ffffff, 0 0 0 1px #141414"
 };
 
-const darkShadows: ShadowSlots = {
-  card: "0 0 0 1px #f2e6e4",
-  raised: "0 0 0 2px #f2e6e4",
-  overlay: "0 0 0 1px #f2e6e4",
-  hero: "inset 0 0 0 6px #4a3537, 0 0 0 1px #f2e6e4"
+// The hero is a dark light-table panel with pale ink and the cherry pencil tone.
+const roles: RoleSlots = {
+  heroPanel: { panel: "#221718", ink: "#f2e6e4", muted: "#b49a98", tone: "#f0566a" },
+  invertedIconPage: "#170f10",
+  invertedIconText: "#f2e6e4",
+  neutralFocusRing: "#141414"
 };
 
 export const lightbox: BrandDefinition = {
   id: "lightbox",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "light",
+  colors: light,
+  shadows: lightShadows,
+  roles,
   type: {
     displayFont: PLEX,
     bodyFont: ARCHIVO,

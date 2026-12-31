@@ -9,7 +9,7 @@ import {
 import path from "node:path";
 import { TOLERANCE_ALLOWLIST } from "./allowlist";
 
-/** Each tolerance test (one brand and viewport, both modes) leaves one of these; teardown reads them all. */
+/** Each tolerance test (one brand and viewport, each mode) leaves one of these; teardown reads them all. */
 export const TOLERANCE_RESULTS_DIR = "test-results/visual/tolerance-results";
 
 export type ToleranceResult = {

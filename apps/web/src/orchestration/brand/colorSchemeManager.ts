@@ -11,8 +11,7 @@ function isBase(value: string | null | undefined): value is "light" | "dark" {
  * Mantine's colour scheme manager, with nothing persisted: the theme and mode
  * come from the draw, not from a stored toggle. `get` reads the attribute the
  * pre-paint script set; `set` and `clear` do nothing, so Mantine stops writing
- * `mantine-color-scheme-value` and that key stays meaningful as "a person chose
- * this before" (read once at first login).
+ * `mantine-color-scheme-value`, which nothing reads.
  *
  * In test builds (`testOverride`), `subscribe` listens for `storage` events on
  * `fo:test-appearance` so the assertion tier can repaint a loaded page in place.

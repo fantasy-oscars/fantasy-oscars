@@ -57,12 +57,11 @@ function SignedInAccount(props: {
         failure: appearance.failed,
         onRetry: appearance.retry,
         vertical: phone,
-        onModeChange: (mode) => appearance.change({ kind: "mode", mode }),
+        onFilterChange: (filter) => appearance.change({ kind: "filter", filter }),
         onSelectionChange: (selection) =>
           appearance.change({ kind: "selection", selection }),
         onFixedChange: (brandId) => appearance.change({ kind: "fixed", brand: brandId }),
-        onRandomChange: (value) => appearance.change({ kind: "random-list", value }),
-        onPolicyChange: (policy) => appearance.change({ kind: "policy", policy })
+        onRandomChange: (value) => appearance.change({ kind: "random-list", value })
       }}
     />
   );

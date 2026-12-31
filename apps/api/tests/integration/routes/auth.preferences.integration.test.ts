@@ -120,10 +120,9 @@ describe("brand preference", () => {
   it("returns the appearance defaults in login and /auth/me", async () => {
     const login = await registerAndLogin();
     const expected = {
-      mode_preference: null,
+      mode_preference: "either",
       random_excluded_brands: [],
       undiscovered_enabled: true,
-      single_mode_policy: "own",
       discovered_brands: [],
       daily_draw: null
     };
@@ -135,23 +134,39 @@ describe("brand preference", () => {
   it("updates only the fields sent", async () => {
     await registerAndLogin();
     await patch({ brand_preference: "noir" });
-    const res = await patch({ mode_preference: "dark", single_mode_policy: "exclude" });
+    const res = await patch({ mode_preference: "dark" });
     expect(res.status).toBe(200);
     expect(res.body.preferences.brand_preference).toBe("noir");
     expect(res.body.preferences.appearance).toMatchObject({
       mode_preference: "dark",
-      single_mode_policy: "exclude",
       undiscovered_enabled: true
     });
-    const off = await patch({ undiscovered_enabled: false, mode_preference: null });
+    const off = await patch({ undiscovered_enabled: false });
     expect(off.body.preferences.appearance).toMatchObject({
-      mode_preference: null,
-      single_mode_policy: "exclude",
+      mode_preference: "dark",
       undiscovered_enabled: false
     });
     const me = await api.get("/auth/me");
     expect(me.body.user.brand_preference).toBe("noir");
     expect(me.body.user.appearance.undiscovered_enabled).toBe(false);
+  });
+
+  it("round-trips each pool filter through the PATCH, /auth/me and login", async () => {
+    await registerAndLogin();
+    for (const value of ["light", "dark", "either"]) {
+      const res = await patch({ mode_preference: value });
+      expect(res.status).toBe(200);
+      expect(res.body.preferences.appearance.mode_preference).toBe(value);
+      expect(res.body.preferences.appearance).not.toHaveProperty("single_mode_policy");
+      const me = await api.get("/auth/me");
+      expect(me.body.user.appearance.mode_preference).toBe(value);
+    }
+    await patch({ mode_preference: "dark" });
+    await api.post("/auth/logout");
+    const again = await api
+      .post("/auth/login")
+      .send({ username: "brandfan", password: "pw123456" });
+    expect(again.body.user.appearance.mode_preference).toBe("dark");
   });
 
   it("returns rotate and NULL brand preferences as stored", async () => {
@@ -286,7 +301,9 @@ describe("brand preference", () => {
     await registerAndLogin();
     const bad = [
       { mode_preference: "sepia" },
-      { single_mode_policy: "both" },
+      { mode_preference: "theme" },
+      { mode_preference: null },
+      { single_mode_policy: "own" },
       { undiscovered_enabled: "yes" },
       { random_excluded_brands: ["gold"] },
       { add_discovered_brands: "noir" },

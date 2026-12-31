@@ -22,8 +22,9 @@ import {
   type Rgba,
   UnresolvedToken
 } from "../assertions/colors";
+import { contrastRatio } from "../../../apps/web/src/theme/brands/css";
 import { CINZEL, PLEX } from "../../../apps/web/src/theme/brands/stacks";
-import { MONTSERRAT, stressBrand } from "./stressBrand";
+import { MONTSERRAT, inDarkScheme, stressBrand } from "./stressBrand";
 
 /**
  * The stress brand with every geometry slot at the widest value a shipped theme uses.
@@ -75,6 +76,15 @@ export const probeStressBrand: BrandDefinition = {
 };
 
 /**
+ * The probe-stress theme per colour scheme: the same geometry, light over the default
+ * brand's page and dark over noir's (each brand has one mode; see SWEEP_BRANDS).
+ */
+export const PROBE_STRESS_BY_MODE: Readonly<Record<Mode, BrandDefinition>> = {
+  light: probeStressBrand,
+  dark: inDarkScheme(probeStressBrand)
+};
+
+/**
  * The smallest text size and weight values a theme may use. A text's size bucket (large
  * text needs 3:1, other text 4.5:1) is recorded as large only when it is large at these
  * values too, so a theme with smaller headings than the probe-stress theme cannot inherit
@@ -111,31 +121,29 @@ export const FLOOR_CSS = `:root {
 
 const LIGHT = '[data-mantine-color-scheme="light"]';
 
-function tryResolve(value: string, brand: BrandDefinition, mode: Mode) {
+function tryResolve(value: string, brand: BrandDefinition) {
   try {
-    return resolveColor(value, themeDeclarations(brand, mode));
+    return resolveColor(value, themeDeclarations(brand));
   } catch (err) {
     if (err instanceof UnresolvedToken) return null;
     throw err;
   }
 }
 
-const ALL_BRANDS = [...BRAND_DEFINITIONS, probeStressBrand];
+const ALL_BRANDS = [...BRAND_DEFINITIONS, ...MODES.map((m) => PROBE_STRESS_BY_MODE[m])];
 
 /** Brand-layer property names, with their probe-stress values per mode. */
 const LAYER: Record<Mode, Map<string, string>> = {
-  light: new Map(brandLayer(probeStressBrand, "light")),
-  dark: new Map(brandLayer(probeStressBrand, "dark"))
+  light: new Map(brandLayer(PROBE_STRESS_BY_MODE.light)),
+  dark: new Map(brandLayer(PROBE_STRESS_BY_MODE.dark))
 };
 
-/** What `name` resolves to in every theme (shipped and probe-stress) and mode. */
+/** What `name` resolves to in every theme (shipped and probe-stress), each in its mode. */
 function resolutions(name: string) {
-  return ALL_BRANDS.flatMap((brand) =>
-    MODES.map((mode) => {
-      const value = themeDeclarations(brand, mode).get(name);
-      return value === undefined ? null : tryResolve(value, brand, mode);
-    })
-  );
+  return ALL_BRANDS.map((brand) => {
+    const value = themeDeclarations(brand).get(name);
+    return value === undefined ? null : tryResolve(value, brand);
+  });
 }
 
 /**
@@ -161,41 +169,70 @@ for (const mode of MODES) {
   for (const name of COLOR_TOKENS) {
     const value = LAYER[mode].get(name);
     const resolved =
-      value === undefined ? null : tryResolve(value, probeStressBrand, mode);
+      value === undefined ? null : tryResolve(value, PROBE_STRESS_BY_MODE[mode]);
     STRESS_ALPHA[mode].set(name, resolved && resolved !== "inherit" ? resolved.a : 1);
   }
 }
 
 const GRID = Array.from({ length: 13 }, (_, i) => 12 + i * 20);
 
+type Channels = [number, number, number];
+
+/**
+ * Lowest contrast between two probes of one palette. axe leaves text on a background of
+ * (almost) its own luminance unjudged ("equalRatio", under 1.01:1), so without this a
+ * change to the token list could drop a pair from the registry by coincidence.
+ */
+const PROBE_MIN_CONTRAST = 1.015;
+
 /** Probe channels, spaced 20 apart per channel and never grey; palette 1 is a disjoint set. */
-function probeChannels(index: number, palette: 0 | 1): [number, number, number] {
-  let n = index * 2 + palette;
-  for (;;) {
-    const c: [number, number, number] = [
-      GRID[n % 13]!,
-      GRID[Math.floor(n / 13) % 13]!,
-      GRID[Math.floor(n / 169) % 13]!
-    ];
-    if (!(c[0] === c[1] && c[1] === c[2])) return c;
-    n += 2 * COLOR_TOKENS.length + 7;
-  }
+function assignProbes(): Record<0 | 1, Map<string, Channels>> {
+  const out = { 0: new Map<string, Channels>(), 1: new Map<string, Channels>() };
+  const css = (c: Channels) => `rgba(${c.join(", ")}, 1)`;
+  const taken = new Set<string>();
+  const usable = (c: Channels, palette: 0 | 1) =>
+    !(c[0] === c[1] && c[1] === c[2]) &&
+    !taken.has(css(c)) &&
+    [...out[palette].values()].every(
+      (other) => contrastRatio(css(c), css(other)) >= PROBE_MIN_CONTRAST
+    );
+  const pick = (index: number, palette: 0 | 1): Channels => {
+    let n = index * 2 + palette;
+    for (let tries = 0; tries < GRID.length ** 3; tries++) {
+      const c: Channels = [
+        GRID[n % 13]!,
+        GRID[Math.floor(n / 13) % 13]!,
+        GRID[Math.floor(n / 169) % 13]!
+      ];
+      if (usable(c, palette)) return c;
+      n += 2 * COLOR_TOKENS.length + 7;
+    }
+    throw new Error(`no probe colour left for ${COLOR_TOKENS[index]}`);
+  };
+  COLOR_TOKENS.forEach((token, i) => {
+    for (const palette of [0, 1] as const) {
+      const c = pick(i, palette);
+      out[palette].set(token, c);
+      taken.add(css(c));
+    }
+  });
+  return out;
 }
 
-const PROBES: Record<0 | 1, Map<string, [number, number, number]>> = {
-  0: new Map(COLOR_TOKENS.map((t, i) => [t, probeChannels(i, 0)])),
-  1: new Map(COLOR_TOKENS.map((t, i) => [t, probeChannels(i, 1)]))
-};
+const PROBES = assignProbes();
 
 const formatAlpha = (a: number) => String(Math.round(a * 1000) / 1000);
 
 /**
- * The probe-stress theme as CSS: the generated stylesheet for its geometry, then every
- * colour property (and its `-rgb` channel list) replaced by its probe, with the alpha
- * the probe-stress theme gives it in that mode.
+ * The probe-stress theme as CSS: the generated stylesheet for its geometry (scoped to both
+ * sweep pages, one per scheme), then every colour property (and its `-rgb` channel list)
+ * replaced by its probe, with the alpha the probe-stress theme gives it in that mode.
  */
 export function probeStressCss(palette: 0 | 1 = 0): string {
-  const base = generateBrandCss([probeStressBrand], probeStressBrand);
+  const base = generateBrandCss(
+    MODES.map((m) => PROBE_STRESS_BY_MODE[m]),
+    PROBE_STRESS_BY_MODE.light
+  );
   const block = (mode: Mode) => {
     const lines: string[] = [];
     for (const name of COLOR_TOKENS) {

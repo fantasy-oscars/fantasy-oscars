@@ -2,6 +2,8 @@
 
 Package: the per-brand composition of Home (`/`), the hero card (composition, display type, surface, ornament), the dark-mode hero fix, and the Home findings from the inventory (section 1.1). Built in two sessions: **brands A–D first** (step 0 shared mechanism with refined-gold's final values, step 0b carried items outside Home, then steps B, C, D), **then E–G** (steps E, F, G). Builder: implement this file, not the mockups. Section 8 is written so each step can be handed to a fresh builder.
 
+**Status: one mode per theme.** Each Ceremony theme now ships only its primary mode (02-brand-tokens.md, status note and 3.2a). Rows and columns below for a brand's other mode (for example "A dark" or "B light" in 3.6) record the original design and are not built; the hero panel colours are the role slots `--brand-hero-*`.
+
 Brand letters: A refined-gold, B red-carpet, C ballot, D noir, E festival, F technicolor, G lightbox. "Panel", "open", "column" and "masthead" are the variant names defined in 3.1. Contrast was computed by script from the token values on main (`apps/web/src/theme/brands/*`); fonts were measured in Chromium with the brands' real faces.
 
 ## 1. Scope
@@ -53,15 +55,15 @@ Brand letters: A refined-gold, B red-carpet, C ballot, D noir, E festival, F tec
 
 `homeLayout: BrandId` named one of seven bespoke layouts and is read by nothing. Seven layouts are not needed: every board is one of two placements, three hero surfaces and two region treatments. The slot is removed and replaced by a closed set (all in `theme/brands/contract.ts`, emitted by `css.ts`, a value for every brand from step 0):
 
-| Slot (`home.*`) | Type                                     | Meaning                                                                                                                                                                                                                                  |
-| --------------- | ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `placement`     | `"column" \| "masthead"`                 | `column`: the hero is the top of the left (reading) column. `masthead`: the hero spans both columns above them.                                                                                                                          |
-| `heroSurface`   | `"darkPanel" \| "accentPanel" \| "open"` | `darkPanel`: the brand's dark-mode `surface` in **both** modes, with dark-mode ink. `accentPanel`: the brand's light-mode `accent` in both modes, with light-mode `page` as ink. `open`: no fill; type on the page with a rule under it. |
-| `heroAlign`     | `"start" \| "center"`                    | Text alignment inside the hero.                                                                                                                                                                                                          |
-| `heroMax`       | px string                                | Largest display size of the hero title (desktop).                                                                                                                                                                                        |
-| `heroFit`       | number (8–30)                            | Hero title size as a percentage of the hero's inner width (`cqi`); the smaller of this and `heroMax` wins, so the title scales with its container and never overflows the default title.                                                 |
-| `regions`       | `"cards" \| "open"`                      | `cards`: the update is a card. `open`: the update sits on the page, and the side column is separated by the brand's section rule.                                                                                                        |
-| `ctaSurface`    | `"card" \| "primary"`                    | `primary`: the create-league card is filled with `primary`, its button inverts to `onPrimary` (E only).                                                                                                                                  |
+| Slot (`home.*`) | Type                                     | Meaning                                                                                                                                                                                                                                                                                                 |
+| --------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `placement`     | `"column" \| "masthead"`                 | `column`: the hero is the top of the left (reading) column. `masthead`: the hero spans both columns above them.                                                                                                                                                                                         |
+| `heroSurface`   | `"darkPanel" \| "accentPanel" \| "open"` | `darkPanel`: a dark panel (the original dark `surface`, with the dark ink). `accentPanel`: a panel in the accent hue (the original light `accent`, with the light `page` as ink). Both read the role slots `roles.heroPanel` (02 section 3.2a). `open`: no fill; type on the page with a rule under it. |
+| `heroAlign`     | `"start" \| "center"`                    | Text alignment inside the hero.                                                                                                                                                                                                                                                                         |
+| `heroMax`       | px string                                | Largest display size of the hero title (desktop).                                                                                                                                                                                                                                                       |
+| `heroFit`       | number (8–30)                            | Hero title size as a percentage of the hero's inner width (`cqi`); the smaller of this and `heroMax` wins, so the title scales with its container and never overflows the default title.                                                                                                                |
+| `regions`       | `"cards" \| "open"`                      | `cards`: the update is a card. `open`: the update sits on the page, and the side column is separated by the brand's section rule.                                                                                                                                                                       |
+| `ctaSurface`    | `"card" \| "primary"`                    | `primary`: the create-league card is filled with `primary`, its button inverts to `onPrimary` (E only).                                                                                                                                                                                                 |
 
 Also added, each with a value for every brand:
 
@@ -72,32 +74,32 @@ Why the panel colours derive from existing slots instead of four new colour slot
 
 `brands.md` changes: replace the `home-layout` bullet with the `home` group and the derived properties below; add `hero` to the shadow list and `accent-font`, `accent-style` to the type list.
 
-### 3.2 Derived properties (`css.ts`, common block; components read only these)
+### 3.2 Derived properties (`css.ts`, brand block; components read only these)
 
-| Property                           | Value by enum                                                                                                                              |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `--brand-home-areas`               | column `"hero aside" "updates aside"`; masthead `"hero hero" "updates aside"` (a `grid-template-areas` value, quotes included)             |
-| `--brand-home-hero-panel`          | darkPanel, accentPanel `1`; open `0` (multiplier for padding)                                                                              |
-| `--brand-home-hero-bg`             | darkPanel `var(--brand-dark-surface)`; accentPanel `var(--brand-light-accent)`; open `transparent`                                         |
-| `--brand-home-hero-fg`             | darkPanel `var(--brand-dark-text)`; accentPanel `var(--brand-light-page)`; open `var(--brand-text)`                                        |
-| `--brand-home-hero-fg-rgb`         | darkPanel `var(--brand-dark-text-rgb)`; accentPanel `var(--brand-light-page-rgb)`; open `var(--brand-text-rgb)` (loading placeholder tint) |
-| `--brand-home-hero-muted`          | darkPanel `var(--brand-dark-muted)`; accentPanel `rgba(var(--brand-light-page-rgb), 0.9)`; open `var(--brand-muted)`                       |
-| `--brand-home-hero-radius`         | panels `var(--brand-radius-lg)`; open `0`                                                                                                  |
-| `--brand-home-hero-rule`           | open: `3px double var(--brand-text)` when `ruleStyle` is `double`, else `2px solid var(--brand-text)`; panels `0 solid transparent`        |
-| `--brand-home-hero-align`          | `start` or `center`                                                                                                                        |
-| `--brand-home-hero-tagline-inline` | start `0`; center `auto` (tagline `margin-inline`)                                                                                         |
-| `--brand-home-hero-max`            | `heroMax`                                                                                                                                  |
-| `--brand-home-hero-fit`            | `heroFit` (unitless)                                                                                                                       |
-| `--brand-home-open`                | regions open `1`; cards `0`                                                                                                                |
-| `--brand-home-updates-bg`          | cards `var(--panel)`; open `transparent`                                                                                                   |
-| `--brand-home-updates-shadow`      | cards `var(--brand-shadow-card)`; open `0 0 0 0 transparent`                                                                               |
-| `--brand-home-aside-rule`          | open `var(--brand-section-rule)`; cards `0 solid transparent`                                                                              |
-| `--brand-home-align`               | open `stretch`; cards `start` (grid `align-items`; stretch lets the column rule run the full row)                                          |
-| `--brand-home-cta-bg`              | card `var(--panel)`; primary `var(--brand-primary)`                                                                                        |
-| `--brand-home-cta-fg`              | card `var(--brand-text)`; primary `var(--brand-on-primary)`                                                                                |
-| `--brand-home-cta-shadow`          | card `var(--brand-shadow-card)`; primary `0 0 0 0 transparent`                                                                             |
-| `--brand-home-cta-button-bg`/`-fg` | card `var(--brand-primary)` / `var(--brand-on-primary)`; primary `var(--brand-on-primary)` / `var(--brand-primary)`                        |
-| `--brand-home-cta-ring`            | card `var(--brand-focus-ring)`; primary `var(--brand-on-primary)`                                                                          |
+| Property                           | Value by enum                                                                                                                       |
+| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `--brand-home-areas`               | column `"hero aside" "updates aside"`; masthead `"hero hero" "updates aside"` (a `grid-template-areas` value, quotes included)      |
+| `--brand-home-hero-panel`          | darkPanel, accentPanel `1`; open `0` (multiplier for padding)                                                                       |
+| `--brand-home-hero-bg`             | darkPanel, accentPanel `var(--brand-hero-panel)` (role slot, 02 section 3.2a); open `transparent`                                   |
+| `--brand-home-hero-fg`             | darkPanel, accentPanel `var(--brand-hero-ink)`; open `var(--brand-text)`                                                            |
+| `--brand-home-hero-fg-rgb`         | darkPanel, accentPanel `var(--brand-hero-ink-rgb)`; open `var(--brand-text-rgb)` (loading placeholder tint)                         |
+| `--brand-home-hero-muted`          | darkPanel, accentPanel `var(--brand-hero-muted)`; open `var(--brand-muted)`                                                         |
+| `--brand-home-hero-radius`         | panels `var(--brand-radius-lg)`; open `0`                                                                                           |
+| `--brand-home-hero-rule`           | open: `3px double var(--brand-text)` when `ruleStyle` is `double`, else `2px solid var(--brand-text)`; panels `0 solid transparent` |
+| `--brand-home-hero-align`          | `start` or `center`                                                                                                                 |
+| `--brand-home-hero-tagline-inline` | start `0`; center `auto` (tagline `margin-inline`)                                                                                  |
+| `--brand-home-hero-max`            | `heroMax`                                                                                                                           |
+| `--brand-home-hero-fit`            | `heroFit` (unitless)                                                                                                                |
+| `--brand-home-open`                | regions open `1`; cards `0`                                                                                                         |
+| `--brand-home-updates-bg`          | cards `var(--panel)`; open `transparent`                                                                                            |
+| `--brand-home-updates-shadow`      | cards `var(--brand-shadow-card)`; open `0 0 0 0 transparent`                                                                        |
+| `--brand-home-aside-rule`          | open `var(--brand-section-rule)`; cards `0 solid transparent`                                                                       |
+| `--brand-home-align`               | open `stretch`; cards `start` (grid `align-items`; stretch lets the column rule run the full row)                                   |
+| `--brand-home-cta-bg`              | card `var(--panel)`; primary `var(--brand-primary)`                                                                                 |
+| `--brand-home-cta-fg`              | card `var(--brand-text)`; primary `var(--brand-on-primary)`                                                                         |
+| `--brand-home-cta-shadow`          | card `var(--brand-shadow-card)`; primary `0 0 0 0 transparent`                                                                      |
+| `--brand-home-cta-button-bg`/`-fg` | card `var(--brand-primary)` / `var(--brand-on-primary)`; primary `var(--brand-on-primary)` / `var(--brand-primary)`                 |
+| `--brand-home-cta-ring`            | card `var(--brand-focus-ring)`; primary `var(--brand-on-primary)`                                                                   |
 
 Do not use the CSS-wide keyword `inherit` as a derived value (it makes the custom property itself inherit). `var(--panel)` is `--brand-raised` (`styles.css:5`).
 
@@ -558,7 +560,7 @@ Order: 0 → 0b (independent) → B, C, D → (next session) E, F, G.
 
 - **Container sizing.** `cqi` needs the hero to get its width from its parent. Grid areas and the specimen's flex column both give a definite width; never put the hero in a shrink-to-fit parent, or inline-size containment collapses it.
 - **Custom property holding `grid-template-areas`.** The generator must emit the quotes verbatim; the css.ts snapshot catches mistakes.
-- **Explicit-mode slots in derived values** (`--brand-dark-surface`, `--brand-light-accent`) resolve on the root, as `--brand-nav-indicator` already does; they must exist in both mode blocks (they do).
+- **Role slots in derived values** (`--brand-hero-panel`, `--brand-hero-ink`) resolve on the root, as `--brand-nav-indicator` already does; they are emitted in each brand's one block. A brand has one mode, so there are no mode-named slots.
 - **Interim composition** for B–G between step 0 and their steps is visible only in the suite (brands disabled). A merged A–D PR carries E–G at interim values; that is expected.
 - **Fonts.** Three new face files (Playfair italic, Bodoni italic) are downloaded only on Home in those brands. Check the bundle budget script ignores or allows font assets.
 - **Specificity.** The E tile's inverted button must beat the 03 primary skin's `!important` variables; scope with `.baseline-landing .baseline-actionCard` plus the skin's own selector.

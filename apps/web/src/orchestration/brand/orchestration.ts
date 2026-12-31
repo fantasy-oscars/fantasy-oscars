@@ -20,19 +20,17 @@ import {
   testAppearanceTarget,
   userIdentity
 } from "../../decisions/brand";
-import { parseLegacyMode, pendingAccountMerge } from "../../decisions/appearance";
+import { pendingAccountDiscoveries } from "../../decisions/appearance";
 import { fetchJson } from "../../lib/api";
 import { buildEnabledBrands, isTestBuild } from "./buildFlags";
 import { planWordmarkShuffle, saveShuffleDiscovery } from "./wordmarkShuffle";
 import {
   clearAccountSnapshot,
-  clearLegacyColorScheme,
   clearShuffle,
   getAnonymousId,
   loadAccountSnapshot,
   loadAnonDraw,
   loadDiscoveredQueue,
-  loadLegacyColorScheme,
   loadShuffle,
   loadTestAppearance,
   retireOldBrandKeys,
@@ -126,7 +124,6 @@ function union(...lists: readonly (readonly BrandId[])[]): BrandId[] {
 type BootPatch = {
   daily_draw?: DailyDraw;
   add_discovered_brands?: BrandId[];
-  mode_preference?: "light" | "dark";
 };
 
 function applyTheme(
@@ -239,13 +236,7 @@ export function useBrandOrchestration(
       enabled
     );
     const queue = loadDiscoveredQueue();
-    const legacyRaw = loadLegacyColorScheme();
-    if (!parsed.modeUnset && legacyRaw !== null) clearLegacyColorScheme();
-    const merge = pendingAccountMerge({
-      account: parsed,
-      queue,
-      legacyMode: parseLegacyMode(legacyRaw)
-    });
+    const pending = pendingAccountDiscoveries({ account: parsed, queue });
 
     // Step 4: a draw whose save failed earlier outranks the server's older one.
     let record = parsed.draw;
@@ -260,14 +251,13 @@ export function useBrandOrchestration(
     }
 
     // Step 5.
-    const discovered = union(parsed.discovered, merge.addDiscovered);
-    const settings = { ...parsed.settings, mode: merge.mode ?? parsed.settings.mode };
+    const discovered = union(parsed.discovered, pending);
     const resolved = resolveAppearance({
       identity,
       day,
       enabled,
       discovered,
-      settings,
+      settings: parsed.settings,
       record,
       shuffle
     });
@@ -277,11 +267,10 @@ export function useBrandOrchestration(
     const drawn =
       resolved.draw && !known.has(resolved.draw.brand) ? [resolved.draw.brand] : [];
     const sendDraw = resend ?? (resolved.drewNow ? resolved.draw : null);
-    const add = union(merge.addDiscovered, drawn);
+    const add = union(pending, drawn);
     const patch: BootPatch = {};
     if (sendDraw) patch.daily_draw = sendDraw;
     if (add.length > 0) patch.add_discovered_brands = add;
-    if (merge.mode) patch.mode_preference = merge.mode;
 
     // Step 6.
     show(resolved);
@@ -294,7 +283,6 @@ export function useBrandOrchestration(
       brandPreference: current.brand_preference ?? null,
       appearance: {
         ...(current.appearance ?? {}),
-        ...(merge.mode ? { mode_preference: merge.mode } : {}),
         discovered_brands: union(parsed.discovered, add),
         daily_draw: sendDraw ?? record
       }
@@ -344,7 +332,6 @@ export function useBrandOrchestration(
         });
         const sentIds = patch.add_discovered_brands ?? [];
         saveDiscoveredQueue(loadDiscoveredQueue().filter((id) => !sentIds.includes(id)));
-        if (patch.mode_preference) clearLegacyColorScheme();
         latest.current.onAccountSaved?.(saved);
       } finally {
         patchingRef.current = null;

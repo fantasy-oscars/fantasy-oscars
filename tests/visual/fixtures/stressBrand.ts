@@ -1,15 +1,17 @@
 // The draft room's stress theme (docs/design/prescriptions/06, section 6.5): a brand
 // definition at the far edge of every range the room contract allows. It exists only for
-// the visual suite, which paints it over the default brand's page with
-// `generateBrandCss([stress], stress)`; it is not in BRAND_DEFINITIONS or BRAND_IDS and no
-// production code reads it. Typing it as `BrandDefinition` makes the compiler demand every
-// slot, so a new slot cannot be added to the contract without a stress value.
+// the visual suite, which paints it over the default brand's page (and, in the dark
+// scheme, over noir's) with `generateBrandCss`; it is not in BRAND_DEFINITIONS or
+// BRAND_IDS and no production code reads it. Typing it as `BrandDefinition` makes the
+// compiler demand every slot, so a new slot cannot be added to the contract without a
+// stress value.
 import type {
   BrandDefinition,
   ColorSlots,
   FontFamily,
-  ModeSlots
+  ShadowSlots
 } from "../../../apps/web/src/theme/brands";
+import { noir } from "../../../apps/web/src/theme/brands/noir";
 import { refinedGold } from "../../../apps/web/src/theme/brands/refined-gold";
 import { CINZEL } from "../../../apps/web/src/theme/brands/stacks";
 
@@ -22,29 +24,21 @@ export const MONTSERRAT = '"Montserrat", ui-sans-serif, system-ui, sans-serif';
 const MONTSERRAT_FAMILY = "Montserrat" as string as FontFamily;
 
 /** The card edge at ring 3, drop 6: hard layers in the ink colour, as the room's shadow is built. */
-function stressMode(mode: ModeSlots, colors: ColorSlots = mode.colors): ModeSlots {
+function stressShadows(colors: ColorSlots): ShadowSlots {
   const ink = colors.text;
   const card = `0 0 0 3px ${ink}, 0 6px 0 3px ${ink}`;
-  return {
-    colors,
-    shadows: { card, raised: card, overlay: card, hero: card }
-  };
+  return { card, raised: card, overlay: card, hero: card };
 }
 
+/** The stress brand, light: painted over the default brand's page (its one mode is light). */
 export const stressBrand: BrandDefinition = {
   // Borrows the default brand's slug so the generated blocks match the page the suite
   // paints it on; the visual suite labels these runs `stress`.
   id: refinedGold.id,
-  modes: {
-    light: stressMode(refinedGold.modes.light),
-    // The default brand's dark action colour is light gold, which no ring colour can edge
-    // against both the tab fill and the page; a deeper gold with white on it can.
-    dark: stressMode(refinedGold.modes.dark, {
-      ...refinedGold.modes.dark.colors,
-      primary: "#8a6a10",
-      onPrimary: "#ffffff"
-    })
-  },
+  mode: "light",
+  colors: refinedGold.colors,
+  shadows: stressShadows(refinedGold.colors),
+  roles: refinedGold.roles,
   type: {
     ...refinedGold.type,
     displayFont: CINZEL,
@@ -83,3 +77,22 @@ export const stressBrand: BrandDefinition = {
     tabEdge: "drop"
   }
 };
+
+/**
+ * A stress definition in the dark scheme. Every brand has one mode, so the default brand's
+ * page cannot be painted dark: the dark pass paints over noir's page (the sweep's dark
+ * page, SWEEP_BRANDS in matrix.ts), keeping the stress geometry and taking noir's palette.
+ */
+export function inDarkScheme(base: BrandDefinition): BrandDefinition {
+  return {
+    ...base,
+    id: noir.id,
+    mode: "dark",
+    colors: noir.colors,
+    shadows: stressShadows(noir.colors),
+    roles: { ...base.roles, neutralFocusRing: noir.colors.text }
+  };
+}
+
+/** The stress brand, dark: painted over noir's page. */
+export const stressBrandDark: BrandDefinition = inDarkScheme(stressBrand);

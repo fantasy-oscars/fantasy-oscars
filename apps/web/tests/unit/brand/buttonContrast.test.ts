@@ -37,39 +37,33 @@ function ratio(a: Rgb, b: Rgb): number {
 
 describe("button edge and label contrast", () => {
   for (const brand of BRAND_DEFINITIONS) {
-    for (const mode of MODES) {
-      if (!brand.modes[mode]) continue;
-      it(`${brand.id} ${mode}`, () => {
-        const { colors } = brand.modes[mode];
-        const text = rgb(colors.text);
-        const page = rgb(colors.page);
-        const backgrounds: Record<string, Rgb> = {
-          page,
-          surface: rgb(colors.surface),
-          raised: rgb(colors.raised),
-          sunken: rgb(colors.sunken),
-          draftCard: page.map((c, i) => Math.round(c * 0.97 + text[i]! * 0.03)) as Rgb
-        };
-        const muted = rgb(colors.muted);
-        const low: string[] = [];
-        for (const [name, bg] of Object.entries(backgrounds)) {
-          const r = ratio(muted, bg);
-          // The edge needs 3.0 and the disabled label 4.5, both in `muted`.
-          if (r < EDGE_MIN) low.push(`edge on ${name}: ${r.toFixed(2)}`);
-          if (r < LABEL_MIN) low.push(`disabled label on ${name}: ${r.toFixed(2)}`);
-        }
-        const onPrimary = ratio(rgb(colors.onPrimary), rgb(colors.primary));
-        if (onPrimary < LABEL_MIN) low.push(`label on primary: ${onPrimary.toFixed(2)}`);
-        expect(low).toEqual([]);
-      });
-    }
+    it(`${brand.id} ${brand.mode}`, () => {
+      const { colors } = brand;
+      const text = rgb(colors.text);
+      const page = rgb(colors.page);
+      const backgrounds: Record<string, Rgb> = {
+        page,
+        surface: rgb(colors.surface),
+        raised: rgb(colors.raised),
+        sunken: rgb(colors.sunken),
+        draftCard: page.map((c, i) => Math.round(c * 0.97 + text[i]! * 0.03)) as Rgb
+      };
+      const muted = rgb(colors.muted);
+      const low: string[] = [];
+      for (const [name, bg] of Object.entries(backgrounds)) {
+        const r = ratio(muted, bg);
+        // The edge needs 3.0 and the disabled label 4.5, both in `muted`.
+        if (r < EDGE_MIN) low.push(`edge on ${name}: ${r.toFixed(2)}`);
+        if (r < LABEL_MIN) low.push(`disabled label on ${name}: ${r.toFixed(2)}`);
+      }
+      const onPrimary = ratio(rgb(colors.onPrimary), rgb(colors.primary));
+      if (onPrimary < LABEL_MIN) low.push(`label on primary: ${onPrimary.toFixed(2)}`);
+      expect(low).toEqual([]);
+    });
   }
 
-  it("covers 14 palettes", () => {
-    const count = BRAND_DEFINITIONS.reduce(
-      (n, b) => n + MODES.filter((m) => b.modes[m]).length,
-      0
-    );
-    expect(count).toBe(14);
+  it("covers 7 palettes, one per brand", () => {
+    expect(BRAND_DEFINITIONS).toHaveLength(7);
+    for (const brand of BRAND_DEFINITIONS) expect(MODES).toContain(brand.mode);
   });
 });

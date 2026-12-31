@@ -11,11 +11,9 @@ import {
   ROOM_TITLE_FACES,
   ROOM_TITLE_FONTS,
   ROOM_WORK_FONTS,
-  MODES,
   sharedByMode,
   sharedConstants,
-  type BrandDefinition,
-  type Mode
+  type BrandDefinition
 } from "../../../src/theme/brands";
 import {
   ROOM_TAB_EDGE_MIN_CONTRAST,
@@ -125,54 +123,52 @@ export function tabEdgeViolations(brand: BrandDefinition): string[] {
   if (brand.room.tabEdge !== "ring" && brand.room.tabEdge !== "drop") return [];
   const out: string[] = [];
   const min = ROOM_TAB_EDGE_MIN_CONTRAST;
-  for (const mode of MODES) {
-    const { colors } = brand.modes[mode];
-    const at = `Brand "${brand.id}" (${mode})`;
-    const check = (label: string, a: string, b: string) => {
-      const c = contrastRatio(a, b);
-      if (c < min) out.push(`${at}: ${label} is ${c.toFixed(2)}:1, under ${min}:1`);
-    };
+  const { colors, mode } = brand;
+  const at = `Brand "${brand.id}" (${mode})`;
+  const check = (label: string, a: string, b: string) => {
+    const c = contrastRatio(a, b);
+    if (c < min) out.push(`${at}: ${label} is ${c.toFixed(2)}:1, under ${min}:1`);
+  };
 
-    const rest = colors[brand.room.edge.ringColor];
-    check("rest edge vs page", rest, colors.page);
-    check("rest edge vs sunken", rest, colors.sunken);
+  const rest = colors[brand.room.edge.ringColor];
+  check("rest edge vs page", rest, colors.page);
+  check("rest edge vs sunken", rest, colors.sunken);
 
-    const tones = [
-      ["on-primary", "primary", colors.primary],
-      ["on-danger", "danger", sharedConstants["--fo-danger"]]
-    ] as const;
-    for (const [tone, fillName, fill] of tones) {
-      const slot = pickTabEdge(brand, mode, fill);
-      if (!slot) {
-        out.push(
-          `${at}: no ${tone} edge colour reaches ${min}:1 against ${fillName} and page`
-        );
-        continue;
-      }
-      check(`${tone} edge vs ${fillName}`, colors[slot], fill);
-      check(`${tone} edge vs page`, colors[slot], colors.page);
-    }
-
-    const shared = sharedByMode[mode];
-    const metals = [
-      shared["--fo-win-gold"],
-      sharedConstants["--fo-medal-silver"],
-      sharedConstants["--fo-medal-bronze"]
-    ];
-    const finalEdge = shared["--fo-win-gold-on"];
-    for (const metal of metals) check("final edge vs metal", finalEdge, metal);
-    const edgeOnPage = contrastRatio(finalEdge, colors.page) >= min;
-    const metalsOnPage = metals.every((m) => contrastRatio(m, colors.page) >= min);
-    if (!edgeOnPage && !metalsOnPage)
+  const tones = [
+    ["on-primary", "primary", colors.primary],
+    ["on-danger", "danger", sharedConstants["--fo-danger"]]
+  ] as const;
+  for (const [tone, fillName, fill] of tones) {
+    const slot = pickTabEdge(brand, fill);
+    if (!slot) {
       out.push(
-        `${at}: neither the final edge nor every metal reaches ${min}:1 against page`
+        `${at}: no ${tone} edge colour reaches ${min}:1 against ${fillName} and page`
       );
+      continue;
+    }
+    check(`${tone} edge vs ${fillName}`, colors[slot], fill);
+    check(`${tone} edge vs page`, colors[slot], colors.page);
   }
+
+  const shared = sharedByMode[mode];
+  const metals = [
+    shared["--fo-win-gold"],
+    sharedConstants["--fo-medal-silver"],
+    sharedConstants["--fo-medal-bronze"]
+  ];
+  const finalEdge = shared["--fo-win-gold-on"];
+  for (const metal of metals) check("final edge vs metal", finalEdge, metal);
+  const edgeOnPage = contrastRatio(finalEdge, colors.page) >= min;
+  const metalsOnPage = metals.every((m) => contrastRatio(m, colors.page) >= min);
+  if (!edgeOnPage && !metalsOnPage)
+    out.push(
+      `${at}: neither the final edge nor every metal reaches ${min}:1 against page`
+    );
   return out;
 }
 
-/** Every derived draft-room property in the common block of a brand. */
-export const ROOM_COMMON_PROPERTIES = [
+/** Every derived draft-room property in the block of a brand. */
+export const ROOM_PROPERTIES = [
   "--brand-room-font-work",
   "--brand-room-font-title",
   "--brand-room-title-weight",
@@ -184,50 +180,46 @@ export const ROOM_COMMON_PROPERTIES = [
   "--brand-room-tab-border",
   "--brand-room-tab-ring",
   "--brand-room-tab-drop",
-  "--brand-room-tab-lift"
-] as const;
-
-/** Every derived draft-room property in each active-mode block of a brand. */
-export const ROOM_MODE_PROPERTIES = [
+  "--brand-room-tab-lift",
   "--brand-room-depth",
   "--brand-room-tab-edge",
   "--brand-room-tab-edge-on-primary",
   "--brand-room-tab-edge-on-danger"
 ] as const;
 
-/** The selector of a brand's generated block: common, or one mode. */
-export function brandBlockSelector(brand: BrandDefinition, mode?: Mode): string {
+/** The selector of a brand's one generated block, under its own colour scheme. */
+export function brandBlockSelector(brand: BrandDefinition): string {
   const base = `:root[data-brand="${brand.id}"]`;
-  if (!mode) return base;
-  return mode === "light"
+  return brand.mode === "light"
     ? `${base}[data-mantine-color-scheme="light"]`
     : `${base}:not([data-mantine-color-scheme="light"])`;
 }
 
-/** Violations of the generated CSS: the room properties a block declares versus the full list. */
+/** Custom property name to value, as the brand's block declares them. */
+export function brandDeclared(
+  css: string,
+  brand: BrandDefinition
+): Record<string, string> {
+  const header = `${brandBlockSelector(brand)} {`;
+  const block = css.split("\n\n").find((b) => b.startsWith(header));
+  if (!block) throw new Error(`Brand "${brand.id}": no block in the generated CSS`);
+  return Object.fromEntries(
+    [...block.matchAll(/^ {2}(--[\w-]+): (.+);$/gm)].map((m) => [m[1]!, m[2]!])
+  );
+}
+
+/** Violations of the generated CSS: the room properties the brand's block declares versus the full list. */
 export function roomCssViolations(css: string, brand: BrandDefinition): string[] {
   const out: string[] = [];
-  const blocks: Array<[string, Mode | undefined, readonly string[]]> = [
-    ["common", undefined, ROOM_COMMON_PROPERTIES],
-    ["light", "light", ROOM_MODE_PROPERTIES],
-    ["dark", "dark", ROOM_MODE_PROPERTIES]
-  ];
-  for (const [label, mode, expected] of blocks) {
-    const header = `${brandBlockSelector(brand, mode)} {`;
-    const block = css.split("\n\n").find((b) => b.startsWith(header));
-    if (!block) {
-      out.push(`Brand "${brand.id}": no ${label} block in the generated CSS`);
-      continue;
-    }
-    const names = [...block.matchAll(/^ {2}(--brand-room-[\w-]+):/gm)].map((m) => m[1]!);
-    for (const name of expected) {
-      if (!names.includes(name))
-        out.push(`Brand "${brand.id}" ${label}: missing ${name}`);
-    }
-    for (const name of names) {
-      if (!expected.includes(name))
-        out.push(`Brand "${brand.id}" ${label}: unexpected ${name}`);
-    }
+  const expected: readonly string[] = ROOM_PROPERTIES;
+  const names = Object.keys(brandDeclared(css, brand)).filter((name) =>
+    name.startsWith("--brand-room-")
+  );
+  for (const name of expected) {
+    if (!names.includes(name)) out.push(`Brand "${brand.id}": missing ${name}`);
+  }
+  for (const name of names) {
+    if (!expected.includes(name)) out.push(`Brand "${brand.id}": unexpected ${name}`);
   }
   return out;
 }

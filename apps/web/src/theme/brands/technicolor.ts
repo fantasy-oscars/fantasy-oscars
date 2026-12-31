@@ -1,28 +1,9 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { DMSANS, FRAUNCES, PLAYFAIR } from "./stacks";
 
 // A three-strip Technicolor poster: cream and cherry, heavy Fraunces titles,
 // thick ink outlines with an offset shadow. Values follow
 // docs/design/prescriptions/02-brand-tokens.md (3.9).
-const dark: ColorSlots = {
-  page: "#1e1210",
-  surface: "#3a251e",
-  raised: "#2a1a16",
-  sunken: "#3a251e",
-  text: "#fff1dc",
-  muted: "#d1b79c",
-  faint: "#6e5443",
-  rule: "#4a3328",
-  ruleStrong: "#8f8276",
-  // A fill only on surface and sunken (2.58); thin readers use `link` and `text`.
-  primary: "#c8243b",
-  onPrimary: "#fff6e5",
-  accent: "#3fc1be",
-  link: "#f7707f",
-  linkHover: "#ff9aa5",
-  focusRing: "#fff1dc"
-};
-
 const light: ColorSlots = {
   page: "#fff6e5",
   surface: "#fbe9c9",
@@ -49,19 +30,26 @@ const lightShadows: ShadowSlots = {
   hero: "0 0 0 2px #2a1a12, 0 5px 0 2px #2a1a12"
 };
 
-const darkShadows: ShadowSlots = {
-  card: "0 0 0 2px #f3ddbb, 0 5px 0 2px #f3ddbb",
-  raised: "0 0 0 2px #f3ddbb, 0 7px 0 2px #f3ddbb",
-  overlay: "0 0 0 2px #f3ddbb, 0 5px 0 2px #f3ddbb",
-  hero: "0 0 0 2px #f3ddbb, 0 5px 0 2px #f3ddbb"
+// The hero is a teal panel with cream ink. No teal tone reads on it, so the
+// second word takes the ink (heroTone "accent" then makes it gold).
+const roles: RoleSlots = {
+  heroPanel: {
+    panel: "#0c6e6e",
+    ink: "#fff6e5",
+    muted: "rgba(255, 246, 229, 0.9)",
+    tone: null
+  },
+  invertedIconPage: "#1e1210",
+  invertedIconText: "#fff1dc",
+  neutralFocusRing: "#2a1a12"
 };
 
 export const technicolor: BrandDefinition = {
   id: "technicolor",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "light",
+  colors: light,
+  shadows: lightShadows,
+  roles,
   type: {
     displayFont: FRAUNCES,
     bodyFont: DMSANS,
