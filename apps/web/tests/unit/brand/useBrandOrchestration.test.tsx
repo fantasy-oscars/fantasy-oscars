@@ -66,7 +66,6 @@ function accountStore(initial: User): Respond {
     const known = (appearance.discovered_brands as string[] | undefined) ?? [];
     appearance = {
       ...appearance,
-      ...(body.mode_preference ? { mode_preference: body.mode_preference } : {}),
       discovered_brands: [
         ...new Set([...known, ...((body.add_discovered_brands as string[]) ?? [])])
       ],
@@ -314,15 +313,16 @@ describe("useBrandOrchestration", () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it("applies the saved mode to the theme", async () => {
+    it("renders today's record in its primary mode whatever the filter", async () => {
       const account = user({
         appearance: { mode_preference: "dark", daily_draw: draw(DAY, "ballot") }
       });
       stubPatch(accountStore(account));
       const { result, setColorScheme } = setup({ user: account });
       await waitFor(() => expect(result.current.brand).toBe("ballot"));
-      expect(setColorScheme).toHaveBeenCalledWith("dark");
-      expect(result.current.mode).toEqual({ id: "dark", base: "dark" });
+      // The filter applies from the next draw.
+      expect(setColorScheme).toHaveBeenCalledWith("light");
+      expect(result.current.mode).toEqual({ id: "light", base: "light" });
     });
 
     it("shows a fixed theme without drawing, saving or discovering", async () => {
@@ -366,7 +366,7 @@ describe("useBrandOrchestration", () => {
     });
 
     describe("merge at login (steps 3 and 8)", () => {
-      it("sends browser discoveries and the legacy mode, then clears them", async () => {
+      it("sends browser discoveries, never the legacy light or dark choice", async () => {
         window.localStorage.setItem("fo:discovered", JSON.stringify(["ballot", "noir"]));
         window.localStorage.setItem("mantine-color-scheme-value", "dark");
         const account = user({
@@ -385,39 +385,25 @@ describe("useBrandOrchestration", () => {
           string,
           unknown
         >;
-        expect(body).toEqual({
-          add_discovered_brands: ["ballot"],
-          mode_preference: "dark"
-        });
-        expect(setColorScheme).toHaveBeenCalledWith("dark");
-        expect(window.localStorage.getItem("fo:discovered")).toBeNull();
-        expect(window.localStorage.getItem("mantine-color-scheme-value")).toBeNull();
-      });
-
-      it("drops the legacy mode at once when the account already has one", async () => {
-        window.localStorage.setItem("mantine-color-scheme-value", "dark");
-        const account = user({
-          appearance: {
-            mode_preference: "light",
-            discovered_brands: ["festival"],
-            daily_draw: draw(DAY, "festival")
-          }
-        });
-        const fetchMock = stubPatch(accountStore(account));
-        const { setColorScheme, result } = setup({ user: account });
-        await waitFor(() => expect(result.current.brand).toBe("festival"));
-        expect(window.localStorage.getItem("mantine-color-scheme-value")).toBeNull();
-        expect(fetchMock).not.toHaveBeenCalled();
+        expect(body).toEqual({ add_discovered_brands: ["ballot"] });
         expect(setColorScheme).toHaveBeenCalledWith("light");
+        expect(window.localStorage.getItem("fo:discovered")).toBeNull();
+        expect(window.localStorage.getItem("mantine-color-scheme-value")).toBe("dark");
       });
 
-      it("keeps the legacy mode when the account has none and nothing valid is stored", async () => {
-        const account = user({ appearance: { daily_draw: draw(DAY, "festival") } });
-        stubPatch(accountStore(account));
-        window.localStorage.setItem("mantine-color-scheme-value", "auto");
-        const { result } = setup({ user: account });
-        await waitFor(() => expect(result.current.brand).toBe("festival"));
-        expect(window.localStorage.getItem("mantine-color-scheme-value")).toBe("auto");
+      it("a legacy Dark choice does not narrow the pool", async () => {
+        window.localStorage.setItem("mantine-color-scheme-value", "dark");
+        const account = user({ appearance: { mode_preference: null } });
+        // Only the starting theme is released, so a Dark pool could not show it.
+        const fetchMock = stubPatch(accountStore(account));
+        const { result } = setup({ user: account, enabled: [STARTING_BRAND] });
+        await waitFor(() => expect(result.current.brand).toBe(STARTING_BRAND));
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body)) as object;
+        expect(body).not.toHaveProperty("mode_preference");
+        expect(stored("fo:account-appearance")).toMatchObject({
+          appearance: { mode_preference: null }
+        });
       });
 
       it("logging in from a logged-out page runs the merge for the new identity", async () => {
@@ -483,7 +469,6 @@ describe("useBrandOrchestration", () => {
     describe("save failure (step 8)", () => {
       it("keeps the local state and retries on the next load", async () => {
         window.localStorage.setItem("fo:discovered", JSON.stringify(["ballot"]));
-        window.localStorage.setItem("mantine-color-scheme-value", "dark");
         const account = user({
           appearance: { daily_draw: draw(DAY - 1, STARTING_BRAND) }
         });
@@ -500,7 +485,6 @@ describe("useBrandOrchestration", () => {
           appearance: { daily_draw: { day: DAY, brand } }
         });
         expect(stored("fo:discovered")).toEqual(expect.arrayContaining(["ballot"]));
-        expect(window.localStorage.getItem("mantine-color-scheme-value")).toBe("dark");
         cleanup();
 
         // Next load: the same draw is sent again, not a new one.
@@ -667,14 +651,14 @@ describe("useBrandOrchestration", () => {
   });
 
   describe("test override", () => {
-    const override = JSON.stringify({ brand: "noir", mode: "light" });
+    const override = JSON.stringify({ brand: "noir", mode: "dark" });
 
     it("is honoured in a test build: nothing is drawn, saved or discovered", async () => {
       window.localStorage.setItem("fo:test-appearance", override);
       const fetchMock = stubPatch(() => null);
       const { result, setColorScheme } = setup({ testOverride: true });
       await waitFor(() => expect(result.current.brand).toBe("noir"));
-      expect(setColorScheme).toHaveBeenCalledWith("light");
+      expect(setColorScheme).toHaveBeenCalledWith("dark");
       expect(window.localStorage.getItem("fo:anon-draw")).toBeNull();
       expect(window.localStorage.getItem("fo:discovered")).toBeNull();
       expect(window.localStorage.getItem("fo:account-appearance")).toBeNull();

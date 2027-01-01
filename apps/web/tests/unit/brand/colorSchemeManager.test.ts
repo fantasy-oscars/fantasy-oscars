@@ -54,10 +54,10 @@ describe("colour scheme manager", () => {
     const onUpdate = vi.fn();
     m.subscribe(onUpdate);
     window.dispatchEvent(
-      storageEvent("fo:test-appearance", '{"brand":"noir","mode":"light"}')
+      storageEvent("fo:test-appearance", '{"brand":"ballot","mode":"light"}')
     );
     expect(onUpdate).toHaveBeenCalledWith("light");
-    expect(document.documentElement.dataset.brand).toBe("noir");
+    expect(document.documentElement.dataset.brand).toBe("ballot");
     window.dispatchEvent(storageEvent("other", '{"brand":"ballot","mode":"dark"}'));
     window.dispatchEvent(storageEvent("fo:test-appearance", "nope"));
     expect(onUpdate).toHaveBeenCalledTimes(1);

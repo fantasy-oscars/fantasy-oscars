@@ -4,6 +4,8 @@ Package: the Appearance section on the account page, the move of light and dark 
 
 Brand letters: A refined-gold, B red-carpet, C ballot, D noir, E festival, F technicolor, G lightbox. "Brand" is the code word and "theme" is the word users see; the two mean the same thing. Contrast was computed from the token values on main (`apps/web/src/theme/brands/*`). The draw was prototyped outside the repo and its worked examples in 4.3 are real output.
 
+**Amendment: the pool filter.** The Mode preference (Light, Dark, Theme default) and the single-mode policy are gone. Appearance offers a pool filter, Light, Dark or Either (the default), which limits the themes Random draws from and Fixed offers; every theme renders in its primary mode. Sections 4, 6.1 to 6.5 and the copy below describe the filter. Sections 1 and 8 record the original build and are left as written; where they mention Mode, Theme default, the single-mode control or the legacy copy, this amendment replaces them.
+
 ## 1. Scope
 
 ### In scope
@@ -55,7 +57,7 @@ export type BrandCollection = (typeof BRAND_COLLECTIONS)[number];
 export type BrandCatalogEntry = {
   id: BrandId;
   collection: BrandCollection;
-  /** First entry is the theme's primary mode ("Theme default"). At most one mode per base. */
+  /** First entry is the theme's primary mode, the one it renders. At most one mode per base. */
   modes: readonly [ThemeMode, ...ThemeMode[]];
 };
 
@@ -122,10 +124,9 @@ The muted pill pair is under 4.13.1.
 | Setting             | Values                                               | Default                                                                        |
 | ------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------ |
 | Selection           | Random, or Fixed on one theme                        | Random                                                                         |
-| Mode                | `light`, `dark`, `theme`                             | `theme`                                                                        |
+| Pool filter         | `light`, `dark`, `either`                            | `either`                                                                       |
 | Random exclusions   | themes removed from the Random selection             | none. Selected = discovered minus excluded, so a new discovery joins by itself |
 | Undiscovered themes | on, off                                              | on                                                                             |
-| Single-mode policy  | `own`, `exclude`                                     | `own`                                                                          |
 | Discovered themes   | set; Refined Gold is always counted and never stored | empty set                                                                      |
 | Daily draw          | `{ day, brand, rounds: { ceremony, cinema } }`       | none                                                                           |
 
@@ -137,7 +138,7 @@ The muted pill pair is under 4.13.1.
 | Decision      | `packages/shared/src/appearance.ts` (new subpath `./appearance`, no zod)                                        | `seedHash`, `seedFraction`, `buildGroups`, `groupShares`, `pickGroup`, `drawDaily`, `drawShuffle`, `resolveMode`, `resolveAppearance`, `parseAppearance` |
 | Decision      | `packages/shared/src/schemas/account.ts`                                                                        | request schemas (4.5)                                                                                                                                    |
 | Decision      | `apps/web/src/decisions/brand.ts`                                                                               | `enabledBrandIds`, `userIdentity`, `anonymousIdentity`, `resolvePrepaintAppearance`, parsers for the stored JSON, `decideWordmarkShuffle` (4.9)          |
-| Decision      | `apps/web/src/decisions/appearance.ts` (new)                                                                    | `deriveAppearanceView` (options, headings, floor, conflict visibility, notes), `applyRandomListChange`, `pendingAccountMerge`                            |
+| Decision      | `apps/web/src/decisions/appearance.ts` (new)                                                                    | `deriveAppearanceView` (options, headings, floor, filter availability, notes), `applyRandomListChange`, `pendingAccountDiscoveries`                      |
 | Orchestration | `apps/web/src/orchestration/brand/storage.ts`                                                                   | the stores of 4.6                                                                                                                                        |
 | Orchestration | `apps/web/src/orchestration/brand/orchestration.ts`                                                             | the boot sequence (4.6), the save queue, optimistic updates and rollback, `shuffle()`, writing `data-brand` and `setColorScheme`                         |
 | Orchestration | `apps/web/src/orchestration/brand/colorSchemeManager.ts` (new)                                                  | the non-persisting Mantine manager (4.7)                                                                                                                 |
@@ -162,9 +163,11 @@ The muted pill pair is under 4.13.1.
 
 Equal shares inside `ceremony` come from the rounds below: every theme in the pool, discovered or not, is drawn once before any repeats. Selection size never moves the group odds. When `ceremony` is empty, the Cinema groups present split 100 % equally. Rule of thumb: Cinema groups keep exactly 5 % as long as Ceremony exists, and Ceremony takes everything else, so "an empty group's share passes on".
 
-**Single-mode policy.** If mode is `light` or `dark` and the policy is `exclude`, remove single-mode themes from all three pools. If that leaves all three empty, restore them (the owner's "use them anyway").
+**Pool filter.** A theme is light or dark by its primary mode, `modes[0].base`. Under `light` or `dark`, only themes on that base are considered, before the groups are formed, so shares, rounds, discovery and the floor work as before inside the pool.
 
-**Floor.** If all three are still empty (only possible when every option is off through a release change), `selected` becomes all of `known` with Undiscovered off. `STARTING_BRAND` is always enabled, so this always yields a theme.
+**Floor.** If all three are still empty (only possible when every option is off through a release change), `selected` becomes all of `known` with Undiscovered off.
+
+**Empty pool.** A filter that would leave all three empty after the floor is shown as unavailable and refused (`emptyPoolFilters`). Stored values can still end up there (Undiscovered turned off elsewhere, a release change): the draw then takes the filter's undiscovered themes, and ignores the filter only when no released theme matches it.
 
 **Draw.**
 
@@ -201,7 +204,7 @@ Picking by lowest hash, rather than by a stored permutation, means adding or rem
 
 **Fixed** never draws and writes no record. Switching Fixed to Random mid-day uses today's record if one exists, otherwise it draws at that moment.
 
-**Mid-day changes.** Mode applies at once. A change of Selection (Random and Fixed, or the Fixed theme) applies at once. A Random-list or Undiscovered change applies from the next draw (escalation a2). A running page that crosses 04:00 keeps its theme until reload, as today.
+**Mid-day changes.** A change of Selection (Random and Fixed, or the Fixed theme) applies at once. A filter, Random-list or Undiscovered change applies from the next draw (escalation a2), except that a filter change which moves the Fixed theme out of the pool (or back in) applies at once. A running page that crosses 04:00 keeps its theme until reload, as today.
 
 ### 4.3 Worked examples (unit-test vectors)
 
@@ -240,7 +243,7 @@ The excluded festival and noir stay in the old round's memory and are simply not
 
 **Example 4. Only Cinema selected.** `user:42`, `discovered = C7 + cinema-a + cinema-b`, all of `C7` excluded, Undiscovered on. Pools: `cinemaNew` {cinema-c}, `cinemaSeen` {cinema-a, cinema-b}, `ceremony` empty. Shares 50, 50, 0. Roll 0.4343 gives `cinemaNew`, cinema-c. With Undiscovered off: `cinemaSeen` 100 %. With an empty Random list the floor (4.8) prevents this state from being saved.
 
-**Example 5. Single-mode policy.** Mode `light`, policy `exclude`, `discovered = [cinema-b]`: `cinema-b` leaves every pool. Pools: `cinemaNew` {cinema-a, cinema-c}, `ceremony` {all seven}. With the same settings plus `refined-gold` excluded and Undiscovered off: removing `cinema-b` would empty everything, so it stays: `cinemaSeen` {cinema-b}, 100 %.
+**Example 5. Pool filter.** Filter `dark`, `discovered = [cinema-b]`: pools are `cinemaNew` {cinema-c}, `cinemaSeen` {cinema-b}, `ceremony` {red-carpet, noir}. `cinema-a` also offers a dark mode, but its primary mode is light, so it is out.
 
 **Example 6. Undiscovered off.** Fixture, `discovered = [cinema-a]`: `cinemaSeen` 5 %, `ceremony` {refined-gold} 95 %.
 
@@ -270,6 +273,8 @@ ALTER TABLE public.app_user
   ADD COLUMN IF NOT EXISTS daily_draw jsonb;
 ```
 
+**Migration** `database/migrations/038_appearance_pool_filter.sql` turns `mode_preference` into the pool filter: `light` and `dark` are kept, `theme`, NULL and anything else become `either`; the column becomes `NOT NULL DEFAULT 'either'` with a CHECK on the three values; `single_mode_policy` is dropped.
+
 `brand_preference` (019) stays and keeps its meaning: `random`, `rotate` or NULL mean Random defaults; a slug means Fixed. New writes only store `random` or a slug.
 
 #### Stored value rules (`parseAppearance`, shared)
@@ -279,7 +284,8 @@ ALTER TABLE public.app_user
 | `brand_preference` NULL, `rotate`, `random` or unknown                                      | Random. The row is not rewritten                                                           |
 | `brand_preference` a released slug                                                          | Fixed                                                                                      |
 | `brand_preference` a slug not released                                                      | Random, with the note in 4.8. The value is kept and returns if the brand is released again |
-| `mode_preference` NULL                                                                      | `theme`; still eligible for the legacy copy (4.10)                                         |
+| `mode_preference` NULL, absent or unknown                                                   | `either`                                                                                   |
+| A Fixed theme outside the pool filter                                                       | Random, with the note in 4.8. The value is kept and returns when the filter allows it      |
 | `discovered_brands`, `random_excluded_brands`, draw rounds naming unreleased or unknown ids | Filtered at read. Never rewritten                                                          |
 | `daily_draw.brand` not released                                                             | Ignored; today draws again and overwrites (the CAS below allows this)                      |
 | Settings that select nothing after filtering                                                | Floor (4.2): `selected` becomes all of `known`, and the list shows them selected           |
@@ -291,7 +297,6 @@ ALTER TABLE public.app_user
   "mode_preference": "light",
   "random_excluded_brands": ["noir"],
   "undiscovered_enabled": true,
-  "single_mode_policy": "own",
   "discovered_brands": ["ballot"],
   "daily_draw": { "day": 20766, "brand": "festival", "rounds": { "ceremony": ["festival"], "cinema": [] } }
 }
@@ -302,10 +307,9 @@ ALTER TABLE public.app_user
 | Field                    | Validation                                                                                                                                                                                                                                                      | Write                                                                                                                                                                                                                     |
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `brand_preference`       | optional, as today (`BRAND_PREFERENCES` or null)                                                                                                                                                                                                                | set                                                                                                                                                                                                                       |
-| `mode_preference`        | optional, `light`, `dark`, `theme` or null                                                                                                                                                                                                                      | set                                                                                                                                                                                                                       |
+| `mode_preference`        | optional, `light`, `dark` or `either`                                                                                                                                                                                                                           | set                                                                                                                                                                                                                       |
 | `random_excluded_brands` | optional, deduped array of `BRAND_IDS`, max `BRAND_IDS.length`                                                                                                                                                                                                  | set; rejected (`400`) if it would leave no option selected for this account, counted after any `add_discovered_brands` in the same request and with `undiscovered_enabled` as sent or stored                              |
 | `undiscovered_enabled`   | optional boolean                                                                                                                                                                                                                                                | set                                                                                                                                                                                                                       |
-| `single_mode_policy`     | optional, `own`, `exclude`                                                                                                                                                                                                                                      | set                                                                                                                                                                                                                       |
 | `add_discovered_brands`  | optional, deduped array of `BRAND_IDS`, max `BRAND_IDS.length`                                                                                                                                                                                                  | union into `discovered_brands`                                                                                                                                                                                            |
 | `daily_draw`             | optional object: `day` integer within 2 of the server's UTC day number, `brand` in `BRAND_IDS`, `rounds` a strict object with exactly the keys `ceremony` and `cinema` (any other key is rejected), each a deduped array of `BRAND_IDS`, max `BRAND_IDS.length` | Compare-and-set, one `UPDATE`: applies only when `daily_draw IS NULL`, or the stored `day` is older, or the stored brand is not in `ENABLED_BRAND_IDS`. Otherwise this field is ignored and the stored record is returned |
 
@@ -345,7 +349,7 @@ Retired and deleted at boot: `fo:brand-session` (sessionStorage), `fo:brand-last
 
 1. If the session check failed (`sessionError`: the API could not answer), keep the painted theme, make no writes of any kind, local or remote, and keep the snapshot. Retry on the next load. This is not the expired-session case below.
 2. Retire the three old keys.
-3. Build the effective state: signed in, the account's values, with `pendingAccountMerge` (browser discoveries the account lacks, the legacy mode if `mode_preference` is NULL). Signed out, the Random defaults plus `fo:discovered` and `fo:anon-draw`.
+3. Build the effective state: signed in, the account's values, with `pendingAccountDiscoveries` (browser discoveries the account lacks). Signed out, the Random defaults plus `fo:discovered` and `fo:anon-draw`.
 4. If the snapshot has a newer draw for this identity than the server (a previous save failed), use the snapshot's draw and send it again rather than redraw.
 5. `resolveAppearance`. Result: `{ brand, mode, draw }`.
 6. Apply `data-brand` and `setColorScheme(mode.base)`.
@@ -367,20 +371,17 @@ The difference from step 1: `sessionError` means "unknown, change nothing"; no u
 
 ### 4.7 Mode, Mantine and existing stored choices
 
-**Resolve** (`resolveMode(preference, entry)`):
+**Resolve** (`resolveMode(entry)`): always `entry.modes[0]`, the primary mode. No preference changes how a theme renders.
 
-- `theme` → `entry.modes[0]`.
-- `light` or `dark` → the first entry mode whose `base` equals the preference, else `entry.modes[0]` (that is what makes a single-mode theme "simply use its only mode").
-
-**Mantine.** `MantineProvider` receives a custom `colorSchemeManager` (from `main.tsx`, passed through `AppProviders`, because `ui/` may not import orchestration): `get` returns the current `data-mantine-color-scheme` attribute (falling back to the default), `set`, `clear` and `subscribe` do nothing in production. Mantine therefore stops writing `mantine-color-scheme-value`, which keeps that key meaningful as "a person chose this before" (4.10). `useBrandOrchestration` (through `BrandProvider`) calls `setColorScheme(base)`, which updates the attribute and Mantine's state. `defaultColorScheme` stays `"dark"` only as the unreachable fallback.
+**Mantine.** `MantineProvider` receives a custom `colorSchemeManager` (from `main.tsx`, passed through `AppProviders`, because `ui/` may not import orchestration): `get` returns the current `data-mantine-color-scheme` attribute (falling back to the default), `set`, `clear` and `subscribe` do nothing in production. Mantine therefore stops writing `mantine-color-scheme-value`, and nothing reads that key. `useBrandOrchestration` (through `BrandProvider`) calls `setColorScheme(base)`, which updates the attribute and Mantine's state. `defaultColorScheme` stays `"dark"` only as the unreachable fallback.
 
 **Test-only override.** In builds with `__FO_ENABLE_ALL_BRANDS__` / `VITE_FO_ENABLE_ALL_BRANDS=1`, `fo:test-appearance` (`{ brand, mode }`) is honoured first by `resolvePrepaintAppearance` and `useBrandOrchestration`, which then draws nothing, saves nothing and records no discovery, and the manager's `subscribe` listens for `storage` events on that key so the assertion tier can repaint in place. The flag is compiled out of production; the existing production-build tests extend to assert the key is ignored.
 
-**Existing stored choices.** A legacy `mantine-color-scheme-value` exists only for people who once pressed the toggle (Mantine writes it only on a change). It is ignored while logged out and copied at first login if the account has none (4.10). Everyone without it moves to Theme default, which means refined-gold's light mode for people who have never touched the toggle (build notes, risks).
+**Existing stored choices.** A legacy `mantine-color-scheme-value` exists only for people who once pressed the toggle (Mantine writes it only on a change). It is ignored, signed in or out: it never narrows the pool. Everyone starts on Either.
 
 ### 4.8 The Appearance section
 
-**Placement and construction.** A `StandardCard` after the Account details card, `id="appearance"`, `aria-labelledby="appearance-title"`, in `AccountScreen`. The intro line becomes "Manage your profile, appearance and security." Order inside: heading row, Mode, Theme, Themes, conflict control. Single column, gap `var(--fo-space-sm)`.
+**Placement and construction.** A `StandardCard` after the Account details card, `id="appearance"`, `aria-labelledby="appearance-title"`, in `AccountScreen`. The intro line becomes "Manage your profile, appearance and security." Order inside: heading row, Mode, Theme, Themes. Single column, gap `var(--fo-space-sm)`.
 
 ```text
 <StandardCard component="section" id="appearance">
@@ -392,19 +393,17 @@ The difference from step 1: `sessionError` means "unknown, change nothing"; no u
   Mode        SegmentedControl
   Theme       SegmentedControl (Random / Fixed)
   Themes      Select (Fixed) or MultiSelect (Random)
-  Conflict    SegmentedControl, only when shown
 </StandardCard>
 ```
 
 #### Controls
 
-| Control   | Mantine                         | Configuration                                                                                                                                                                                                                                                                                                                                                                            |
-| --------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mode      | `SegmentedControl`, `fullWidth` | Data: `Light`, `Dark`, `Theme default`; label "Mode" (`Text` with `id`, `aria-labelledby` on the control). Width ≥ 500: horizontal. Width &lt; 500: `orientation="vertical"`, from `useMediaQuery` with `getInitialValueInEffect: false`, so the phone never shows a horizontal frame. Three segments do not fit 256 px                                                                  |
-| Selection | `SegmentedControl`, `fullWidth` | Data: `Random`, `Fixed`; label "Theme". Horizontal at every width                                                                                                                                                                                                                                                                                                                        |
-| Fixed     | `Select`                        | `searchable={false}`, `allowDeselect={false}`, `withCheckIcon`, `checkIconPosition="right"`, `comboboxProps={{ withinPortal: true, position: "bottom-start" }}`; grouped `data` (`[{ group: "Ceremony", items: [...] }, ...]`), group only when non-empty; label "Your theme"                                                                                                            |
-| Random    | `MultiSelect`                   | `searchable={false}`, `hidePickedOptions={false}`, `clearable={false}`, `withCheckIcon`, `checkIconPosition="right"`, `placeholder="Choose…"`, same `comboboxProps`; label "Themes to include"; `data` first holds `{ value: "undiscovered", label: "Undiscovered themes" }` (when shown) then the groups, ungrouped option first. `value` sorted by catalog order, "undiscovered" first |
-| Conflict  | `SegmentedControl`, `fullWidth` | Data as owner's text: "Use the theme's own mode", "Leave those themes out"; label "Themes with one mode"; vertical below 500, horizontal above                                                                                                                                                                                                                                           |
+| Control   | Mantine                         | Configuration                                                                                                                                                                                                                                                                                                                                                                             |
+| --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mode      | `SegmentedControl`, `fullWidth` | The pool filter. Data: `Light`, `Dark`, `Either`; an option that would leave an empty pool is `disabled`; label "Mode" (`Text` with `id`, `aria-labelledby` on the control). Width ≥ 500: horizontal. Width &lt; 500: `orientation="vertical"`, from `useMediaQuery` with `getInitialValueInEffect: false`, so the phone never shows a horizontal frame. Three segments do not fit 256 px |
+| Selection | `SegmentedControl`, `fullWidth` | Data: `Random`, `Fixed`; label "Theme". Horizontal at every width                                                                                                                                                                                                                                                                                                                         |
+| Fixed     | `Select`                        | `searchable={false}`, `allowDeselect={false}`, `withCheckIcon`, `checkIconPosition="right"`, `comboboxProps={{ withinPortal: true, position: "bottom-start" }}`; grouped `data` (`[{ group: "Ceremony", items: [...] }, ...]`), group only when non-empty; label "Your theme"                                                                                                             |
+| Random    | `MultiSelect`                   | `searchable={false}`, `hidePickedOptions={false}`, `clearable={false}`, `withCheckIcon`, `checkIconPosition="right"`, `placeholder="Choose…"`, same `comboboxProps`; label "Themes to include"; `data` first holds `{ value: "undiscovered", label: "Undiscovered themes" }` (when shown) then the groups, ungrouped option first. `value` sorted by catalog order, "undiscovered" first  |
 
 `placeholder` must be set: Mantine renders a non-searchable MultiSelect field as `type="hidden"` when there is no placeholder, which removes it from the tab order. `searchable={false}` also keeps the phone keyboard closed.
 
@@ -424,16 +423,14 @@ The difference from step 1: `sessionError` means "unknown, change nothing"; no u
 
 #### Behaviour of each change
 
-| Action             | Writes                                                  | Effect                                                                   |
-| ------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Mode change        | `mode_preference`                                       | The attribute changes at once for the current theme                      |
-| Random to Fixed    | `brand_preference` = the theme on screen                | No visible change; the Select shows that theme. Shuffle override cleared |
-| Fixed theme change | `brand_preference`                                      | That theme and its mode at once. Shuffle override cleared                |
-| Fixed to Random    | `brand_preference: "random"`; `daily_draw` if drawn now | Today's record, or a draw now. Shuffle override cleared                  |
-| Random list change | `random_excluded_brands` and/or `undiscovered_enabled`  | Nothing visible now; applies from the next draw                          |
-| Conflict change    | `single_mode_policy`                                    | Applies from the next draw                                               |
-
-**Saving.** Optimistic. Controls stay enabled during a save (disabling a focused radio would drop keyboard focus). Writes are serialised: one PATCH in flight, later changes merged into the next. The status text is "Saving…" while in flight, "Saved" for 2 s afterward, otherwise empty.
+| Action                                                                                                                                                                                                                                                                                       | Writes                                                  | Effect                                                                    |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Filter change                                                                                                                                                                                                                                                                                | `mode_preference` (and a draw, if Fixed falls out)      | Applies from the next draw; at once if it moves the Fixed theme out or in |
+| Random to Fixed                                                                                                                                                                                                                                                                              | `brand_preference` = the theme on screen                | No visible change; the Select shows that theme. Shuffle override cleared  |
+| Fixed theme change                                                                                                                                                                                                                                                                           | `brand_preference`                                      | That theme and its mode at once. Shuffle override cleared                 |
+| Fixed to Random                                                                                                                                                                                                                                                                              | `brand_preference: "random"`; `daily_draw` if drawn now | Today's record, or a draw now. Shuffle override cleared                   |
+| Random list change                                                                                                                                                                                                                                                                           | `random_excluded_brands` and/or `undiscovered_enabled`  | Nothing visible now; applies from the next draw                           |
+| **Saving.** Optimistic. Controls stay enabled during a save (disabling a focused radio would drop keyboard focus). Writes are serialised: one PATCH in flight, later changes merged into the next. The status text is "Saving…" while in flight, "Saved" for 2 s afterward, otherwise empty. |
 
 #### States
 
@@ -441,29 +438,29 @@ The difference from step 1: `sessionError` means "unknown, change nothing"; no u
 | ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Loading                            | No section skeleton. `/account` is behind the guard, so the route shows `PageLoader` "Checking session…" until the session is known, and the section's data comes with the session. A background refetch never shows loading. If `appearance` is missing (a very old session response) the section shows the Random defaults             |
 | Save in flight                     | Controls enabled with the new value; status "Saving…"                                                                                                                                                                                                                                                                                    |
-| Save failure                       | The section reverts to the last saved values; Mode and any Fixed-theme change are reverted on the page too. `FormStatus` below the heading: "Couldn't save your appearance settings. Your previous settings are back." and "Retry", which re-sends the failed change                                                                     |
+| Save failure                       | The section reverts to the last saved values; any change that repainted the page is reverted there too. `FormStatus` below the heading: "Couldn't save your appearance settings. Your previous settings are back." and "Retry", which re-sends the failed change                                                                         |
 | One theme discovered only          | Random: list is "Undiscovered themes" then Ceremony / Refined Gold; both selected; helper "Themes appear here once you've seen them." Fixed: one option, Refined Gold. With one released theme there is no Undiscovered option and the floor state below applies                                                                         |
 | All discovered                     | No "Undiscovered themes" option. Helper "Themes appear here once you've seen them." is gone; the list is the full catalog by group                                                                                                                                                                                                       |
-| Single-mode theme selected (Fixed) | Mode control unchanged and enabled; a helper under it: "{Theme} has one mode, so this setting doesn't change it."                                                                                                                                                                                                                        |
-| Conflict control                   | Rendered only when mode is Light or Dark, selection is Random, and at least one discovered released theme has a single mode. Never rendered in the shipped catalog; covered by the specimen fixture                                                                                                                                      |
+| Filter option unavailable          | The option is disabled, with the helper "An option is unavailable when it would leave no themes."                                                                                                                                                                                                                                        |
+| Light or Dark chosen               | The Random list and the Fixed Select hold only themes on that base. With nothing discovered on it, the Fixed segment is disabled                                                                                                                                                                                                         |
+| Fixed theme outside the filter     | As for an unreleased Fixed theme: Random, with the "isn't available" helper. The stored theme is kept                                                                                                                                                                                                                                    |
 | Random floor (one option selected) | That option is `disabled` in the list and its pill has no remove button. Helper in place of the rule helper: "At least one option stays selected."                                                                                                                                                                                       |
 | Last item removal                  | Impossible from the UI: the one remaining option is disabled, and Backspace or a stale value is rejected by `applyRandomListChange`. A newly discovered theme joins by itself, so the list cannot empty through discovery. If a release change empties it, the floor in 4.2 applies and the list shows everything discovered as selected |
 | Stored Fixed theme not released    | Selection shows Random; helper under Theme: "Your fixed theme isn't available right now, so we're using Random."                                                                                                                                                                                                                         |
 
 #### Copy (in `decisions/appearance.ts` or the UI file, no brand variation)
 
-| Where            | Text                                                                                                 |
-| ---------------- | ---------------------------------------------------------------------------------------------------- |
-| Mode helper      | "Theme default uses the mode each theme was designed for."                                           |
-| Random helper    | "A new theme each day, picked from the themes below. Changes here apply from your next daily theme." |
-| Fixed helper     | "The same theme every day."                                                                          |
-| Conflict, helper | "Some themes come in only one mode."                                                                 |
+| Where          | Text                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| Filter, helper | "An option is unavailable when it would leave no themes." (only while one is)                        |
+| Random helper  | "A new theme each day, picked from the themes below. Changes here apply from your next daily theme." |
+| Fixed helper   | "The same theme every day."                                                                          |
 
 ### 4.9 Wordmark shuffle
 
 **Trigger** (`decideWordmarkShuffle`, pure): a plain click (`button === 0`, no meta, ctrl, shift or alt) on the wordmark, with `pathname === "/"` before navigation. The check is on `pathname` alone, so a query string or hash is ignored and `/?a=1#b` counts as Home. The wordmark remains a link; every other click navigates as today, so the click that arrives at Home never shuffles. Only in `ShellHeader`: the auth layout's wordmark is not on Home and needs no handler.
 
-**The draw** (`drawShuffle`, pure). Same `buildGroups` and shares as the daily draw, the Undiscovered setting and the single-mode policy, with two changes: `current` is removed from every pool, and on Fixed the groups are built from all discovered themes (no exclusions, no `fresh`). Per-collection rounds are local to the brand day; on the first shuffle of a day `current` is the start of its collection's round. Seeds: `seedFraction(identity, day, "shuffle", seq, "group")` and `seedHash(identity, day, "shuffle", seq, group, brand)`, with `seq` counting today's shuffles. Round handling is the same as 4.2, without the `previous` avoidance (the pools already exclude `current`).
+**The draw** (`drawShuffle`, pure). Same `buildGroups` and shares as the daily draw, the Undiscovered setting and the pool filter, with two changes: `current` is removed from every pool, and on Fixed (inside the filter) the groups are built from all discovered themes in it (no exclusions, no `fresh`). Per-collection rounds are local to the brand day; on the first shuffle of a day `current` is the start of its collection's round. Seeds: `seedFraction(identity, day, "shuffle", seq, "group")` and `seedHash(identity, day, "shuffle", seq, group, brand)`, with `seq` counting today's shuffles. Round handling is the same as 4.2, without the `previous` avoidance (the pools already exclude `current`).
 
 **No-op condition.** `drawShuffle` returns null when every pool is empty after removing `current`: one theme released; or Fixed with one discovered; or Random with only today's theme selected and Undiscovered off or empty. Then nothing changes and the click is an ordinary link to `/`.
 
@@ -473,15 +470,15 @@ The difference from step 1: `sessionError` means "unknown, change nothing"; no u
 
 **Subtle.** No toast, tooltip or live-region announcement. About 150 ms cross-fade: `document.startViewTransition` when available and motion is not reduced, swapping `data-brand` and `setColorScheme` inside the callback and awaiting `document.fonts.ready` capped at 200 ms, so the new face has a chance to arrive. `::view-transition-old(root), ::view-transition-new(root) { animation-duration: 150ms; }`. With `prefers-reduced-motion`, or where the API is missing, the swap is instant. A click while a transition runs is ignored. Add `user-select: none` to `.brand` (it stays a link).
 
-**Persistent and independent.** `fo:shuffle` is written on every shuffle. Refreshes and new tabs keep it (pre-paint reads it). It is ignored and removed when `day` is not today, so normal resolution resumes after 04:00; or when `identity` differs. It never writes `brand_preference`, `daily_draw` or `random_excluded_brands`, and it does not change the Mode preference (a Theme-default person sees the shuffled theme's primary mode). It does record a discovery when the theme is new (4.4). Any explicit change to Selection or the Fixed theme clears it.
+**Persistent and independent.** `fo:shuffle` is written on every shuffle. Refreshes and new tabs keep it (pre-paint reads it). It is ignored and removed when `day` is not today, so normal resolution resumes after 04:00; or when `identity` differs. It never writes `brand_preference`, `daily_draw` or `random_excluded_brands`, and it does not change the pool filter. It does record a discovery when the theme is new (4.4). Any explicit change to Selection or the Fixed theme clears it.
 
-**Order of precedence in `resolveAppearance`.** Test override, shuffle for today, Fixed theme, today's record, draw. The mode is then `resolveMode` for the resulting theme.
+**Order of precedence in `resolveAppearance`.** Test override, shuffle for today, Fixed theme (while inside the filter), today's record, draw. The mode is the resulting theme's primary one.
 
 ### 4.10 Logged-out visitors
 
-No menu and no Appearance section (the route is guarded). Random across all released themes (`selection: random`, no exclusions, Undiscovered on), each theme's primary mode, `fo:anon-draw` and `fo:discovered` in this browser, the shuffle on Home. Logged-out mode is always Theme default; the old stored toggle value is not read.
+No menu and no Appearance section (the route is guarded). Random across all released themes (`selection: random`, no exclusions, Undiscovered on), each theme's primary mode, `fo:anon-draw` and `fo:discovered` in this browser, the shuffle on Home. The logged-out filter is always Either; the old stored toggle value is not read.
 
-**At login** (boot sequence, step 3): browser discoveries the account lacks are sent and removed locally; if the account's `mode_preference` is NULL and `mantine-color-scheme-value` is `light` or `dark`, that value is sent. The legacy key is deleted after a successful copy, or immediately if the account already has a value. The account's day record, if any, then decides the theme, so a person who has already drawn on another device sees that theme; otherwise the draw runs with the merged discoveries. The theme can change at login; this swap is instant. A later logout returns to the logged-out draw (and `fo:discovered`, now empty, starts again).
+**At login** (boot sequence, step 3): browser discoveries the account lacks are sent and removed locally. The legacy `mantine-color-scheme-value` is not copied. The account's day record, if any, then decides the theme, so a person who has already drawn on another device sees that theme; otherwise the draw runs with the merged discoveries. The theme can change at login; this swap is instant. A later logout returns to the logged-out draw (and `fo:discovered`, now empty, starts again).
 
 ### 4.11 Removing the mode toggles
 
@@ -590,7 +587,7 @@ The assertion tier's stale-allowlist judgement needs all 21 cells; that runs in 
 | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Every shell screen, light desktop and mobile; `DARK_KEY_SCREENS` dark                    | Header band: no toggle; bell and account flush right (signed in), Create account and Log in (signed out); Log in on the phone (M2). Row height unchanged, nothing below moves. Phone footer taller from the link targets (4.13.2)                                |
 | `login`, `register`                                                                      | Wordmark start-aligned, no toggle, the card in the same place; the inputs are 44 px on the phone                                                                                                                                                                 |
-| `account`, light desktop and mobile                                                      | New Appearance card under the details card. Random selected, Mode Theme default, list with Undiscovered themes and Refined Gold (two pills) and the helper. Phone: Mode stacked in three 44 px rows, Theme in one row, the pills wrap                            |
+| `account`, light desktop and mobile                                                      | New Appearance card under the details card. Random selected, Mode Either, list with Undiscovered themes and Refined Gold (two pills) and the helper. Phone: Mode stacked in three 44 px rows, Theme in one row, the pills wrap                                   |
 | **New** `account-appearance-open`, light desktop and mobile (2 new baselines, total 124) | Same, `/auth/me` answered with `discovered_brands` of ballot, noir and festival, the MultiSelect open: "Undiscovered themes", heading "Ceremony", four themes with check marks, focus on the field. Phone: the dropdown under the field, rows 44 px, not clipped |
 | `draft-live-*`, `draft-paused`, desktop                                                  | Right wing: no toggle, user badge in its place, strip recalculated. Board pills: drafted pills on a sunken fill with muted text, no transparency                                                                                                                 |
 | `draft-live-*`, `draft-paused`, phone                                                    | Board pills as above; bar and footer otherwise unchanged (menu closed). Rail bar 44 px                                                                                                                                                                           |
@@ -599,7 +596,7 @@ The assertion tier's stale-allowlist judgement needs all 21 cells; that runs in 
 
 ### 6.2 Specimen tier (all 21 captures)
 
-New section "Appearance" with `AppearanceSection` rendered from fixtures, one cell each: Random default, Fixed, floor (one selected), conflict control visible, save failure, one discovered, all discovered, and one with the Random list open (`dropdownOpened`, `withinPortal={false}`). The specimen's `ShellHeader` loses the toggle. Buttons: secondary, ghost and danger hover cells change. Menu: the red item renders in `--fo-danger-text`. Pills: muted. Number input label weight.
+New section "Appearance" with `AppearanceSection` rendered from fixtures, one cell each: Random default, Fixed, floor (one selected), Dark filter, save failure, one discovered, all discovered, and one with the Random list open (`dropdownOpened`, `withinPortal={false}`). The specimen's `ShellHeader` loses the toggle. Buttons: secondary, ghost and danger hover cells change. Menu: the red item renders in `--fo-danger-text`. Pills: muted. Number input label weight.
 
 ### 6.3 Brand-screens tier
 
@@ -609,13 +606,13 @@ New section "Appearance" with `AppearanceSection` rendered from fixtures, one ce
 
 Assertion: covers Appearance on `account` and the specimen across all brands, modes and widths, with no new allowlist entries. Allowlist: delete the two `contrast` entries, delete the nine families marked In, rewrite the reasons for the six marked Stays. Token: new pairs of 3.4.
 
-Unit: shared draw vectors (4.3), `resolveMode`, `buildGroups` fixtures, floor, `parseAppearance`, the schema (including the `±2` day rule and the at-least-one-field rule), `deriveAppearanceView` for every state in 4.8, `applyRandomListChange`, `decideWordmarkShuffle`, pre-paint (script matches `resolveAppearance` for a fixture matrix; ignores `fo:test-appearance` in production builds). Integration (`auth.preferences.integration.test.ts`): partial update, CAS (older day applies; same or newer day ignored and returned; unreleased stored brand overwritten), union of discoveries, floor rejection, `±2` rejection, and `rotate`/NULL still returned as stored.
+Unit: shared draw vectors (4.3), `resolveMode`, `buildGroups` fixtures, floor, pool filtering and the empty-pool guard, the Fixed fallback, `parseAppearance`, the schema (including the `±2` day rule and the at-least-one-field rule), `deriveAppearanceView` for every state in 4.8, `applyRandomListChange`, `decideWordmarkShuffle`, pre-paint (script matches `resolveAppearance` for a fixture matrix; ignores `fo:test-appearance` in production builds). Integration (`auth.preferences.integration.test.ts`): partial update, CAS (older day applies; same or newer day ignored and returned; unreleased stored brand overwritten), union of discoveries, floor rejection, `±2` rejection, and `rotate`/NULL still returned as stored.
 
 ### 6.5 QA per brand (real flows, each brand and mode, desktop and phone, keyboard only)
 
 1. Fresh browser, logged out: Home in a released theme and its primary mode, no flash on reload; wordmark shuffle on Home switches, new tab keeps it, the click from another page does not.
-2. Register and log in: discoveries merged, legacy `light` copied once, the Appearance section loads.
-3. Appearance: change Mode (immediate), Random to Fixed (no change), Fixed theme (immediate), Random list and the floor, Undiscovered off, reload.
+2. Register and log in: discoveries merged, no legacy `light` copy, the Appearance section loads.
+3. Appearance: change the filter (lists narrow; an empty option is disabled), Random to Fixed (no change), Fixed theme (immediate), Random list and the floor, Undiscovered off, reload.
 4. Save failure with the API down: revert, message, Retry.
 5. Two sessions of one account, one set to a different clock: both show one theme.
 6. Crossing 04:00 by a clock change: the open page keeps its theme; reload draws.

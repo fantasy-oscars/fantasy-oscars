@@ -15,7 +15,8 @@ import { FIXED_NOW, type PersonaKey, type VisualSeed } from "./support/seed";
  *   sample card per brand x mode at desktop (SAMPLE_SELECTOR, a region of the specimen).
  *   `home-logged-out` is not captured: it has the same layout and slots, differing in the
  *   header's controls and the content of the seasons slot, both covered by the other tiers.
- *   Modes come from the brand catalog, so a brand that declares one mode gets one.
+ *   Modes come from the brand catalog, so a brand that declares one mode gets one (every
+ *   Ceremony theme now has only its primary mode).
  * - tolerances (tolerances.spec.ts, tolerances/): every representative component on the
  *   specimen (`/__specimen`) measured against declared bounds in every brand x mode x
  *   viewport. No baselines.
@@ -1055,10 +1056,24 @@ export function modesOf(brand: Brand): readonly Mode[] {
 }
 
 /**
- * The page the probe-stress theme is painted over: the default brand, whose slug the
- * generated blocks target. The theme itself is never selected.
+ * The pages the probe-stress theme is painted over, one per colour scheme: a brand whose
+ * one mode is that scheme, so the page can be painted in it. The probe-stress theme's
+ * generated blocks target these slugs (fixtures/probeStressTheme.ts). The theme itself is
+ * never selected.
  */
-export const SWEEP_BRAND: Brand = { id: "default", slug: "refined-gold" };
+export const SWEEP_BRANDS: Readonly<Record<Mode, Brand>> = {
+  light: { id: "default", slug: "refined-gold" },
+  dark: { id: "noir", slug: "noir" }
+};
+
+/** The page the sweep paints the probe-stress theme over in `mode`. */
+export function sweepBrand(mode: Mode): Brand {
+  const brand = SWEEP_BRANDS[mode];
+  if (!modesOf(brand).includes(mode)) {
+    throw new Error(`sweep brand ${brand.slug} has no ${mode} mode`);
+  }
+  return brand;
+}
 
 /** The component specimen page; a screen like any other, walked by the assertion tier. */
 export const SPECIMEN_SCREEN: ScreenDef = {

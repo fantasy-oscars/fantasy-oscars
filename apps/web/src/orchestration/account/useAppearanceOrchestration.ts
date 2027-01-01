@@ -69,8 +69,8 @@ async function sendPreferences(patch: AppearancePatch): Promise<SaveOutcome> {
 /**
  * The Appearance section's state and writes (prescription 05, 4.8): optimistic
  * values over the saved ones, a serialised save queue, rollback on failure.
- * Mode and Fixed changes repaint the page at once; Random-list changes wait for
- * the next draw.
+ * Fixed changes repaint the page at once; filter and Random-list changes wait for
+ * the next draw, unless the filter moves a Fixed theme in or out.
  */
 export function useAppearanceOrchestration(input: AppearanceOrchestrationInput) {
   const queryClient = useQueryClient();
@@ -142,7 +142,7 @@ export function useAppearanceOrchestration(input: AppearanceOrchestrationInput) 
         }, SAVED_STATUS_MS);
       },
       onFailed: (failed) => {
-        // Mode and Fixed changes were painted at once; paint the saved values back.
+        // Filter and Fixed changes may have repainted; paint the saved values back.
         if (
           failed.mode_preference === undefined &&
           failed.brand_preference === undefined

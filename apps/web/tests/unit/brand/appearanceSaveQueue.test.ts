@@ -40,21 +40,21 @@ describe("appearance save queue", () => {
     const { queue, onSaved } = setup(send);
 
     void queue.enqueue({ mode_preference: "dark" });
-    void queue.enqueue({ single_mode_policy: "exclude" });
+    void queue.enqueue({ undiscovered_enabled: false });
     void queue.enqueue({ mode_preference: "light" });
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenLastCalledWith({ mode_preference: "dark" });
     expect(queue.state().saving).toBe(true);
     expect(queue.state().outstanding).toEqual({
       mode_preference: "light",
-      single_mode_policy: "exclude"
+      undiscovered_enabled: false
     });
 
     first.resolve({ ok: true, saved: SAVED });
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(send).toHaveBeenLastCalledWith({
       mode_preference: "light",
-      single_mode_policy: "exclude"
+      undiscovered_enabled: false
     });
     expect(onSaved).toHaveBeenCalledTimes(1);
 
@@ -129,8 +129,8 @@ describe("appearance save queue", () => {
       .mockResolvedValueOnce({ ok: true, saved: SAVED });
     const { queue } = setup(send);
     await queue.enqueue({ mode_preference: "dark" });
-    await queue.enqueue({ single_mode_policy: "exclude" });
-    expect(send).toHaveBeenLastCalledWith({ single_mode_policy: "exclude" });
+    await queue.enqueue({ undiscovered_enabled: false });
+    expect(send).toHaveBeenLastCalledWith({ undiscovered_enabled: false });
     expect(queue.state().failed).toBeNull();
   });
 

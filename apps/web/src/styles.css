@@ -3372,8 +3372,8 @@ body[data-mantine-color-scheme="dark"] .dr-middle:focus-visible {
 
 .mi-icon-inverted {
   /* Inverted = dark circle + light glyph (presentation-only). */
-  background: var(--brand-dark-page);
-  color: var(--brand-dark-text);
+  background: var(--brand-inverted-icon-page);
+  color: var(--brand-inverted-icon-text);
   font-variation-settings:
     "FILL" var(--mi-fill, 1),
     "wght" var(--mi-wght, 500),

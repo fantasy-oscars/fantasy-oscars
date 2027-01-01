@@ -63,7 +63,7 @@ const TEST_APPEARANCE_KEY = "fo:test-appearance";
  * Pins the theme and mode a capture renders through `fo:test-appearance`, which only a
  * test build honours: the pre-paint script and the app paint it, and nothing is drawn,
  * saved or recorded as a discovery. For signed-in personas `/auth/me` is answered with
- * fixed appearance settings (Random, Theme default, and the discovered themes the screen names, none by default), so the account
+ * fixed appearance settings (Random, Either, and the discovered themes the screen names, none by default), so the account
  * page renders the same whichever theme is pinned. Any attempt to save a preference is
  * aborted and recorded; the test asserts the list is empty. Must run before navigation.
  */
@@ -89,10 +89,9 @@ export async function selectAppearance(
     if (body.user) {
       body.user.brand_preference = null;
       body.user.appearance = {
-        mode_preference: null,
+        mode_preference: "either",
         random_excluded_brands: [],
         undiscovered_enabled: true,
-        single_mode_policy: "own",
         discovered_brands: discovered,
         daily_draw: null
       };

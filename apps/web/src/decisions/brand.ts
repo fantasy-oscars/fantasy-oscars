@@ -10,13 +10,13 @@ import {
 } from "@fantasy-oscars/shared/brands";
 import {
   DEFAULT_APPEARANCE_SETTINGS,
-  MODE_PREFERENCES,
+  POOL_FILTERS,
   isRecord,
   parseAppearance,
   resolveAppearance,
   resolveMode,
   type DailyDraw,
-  type ModePreference,
+  type PoolFilter,
   type ResolvedAppearance
 } from "@fantasy-oscars/shared/appearance";
 
@@ -117,7 +117,7 @@ export function activeShuffle(
 }
 
 /** `fo:test-appearance`: honoured only in test builds. */
-export type TestAppearance = { brand: BrandId; mode: ModePreference };
+export type TestAppearance = { brand: BrandId; mode: PoolFilter };
 
 export function parseTestAppearance(
   raw: string | null,
@@ -127,8 +127,8 @@ export function parseTestAppearance(
   if (!isRecord(value)) return null;
   const { brand, mode } = value;
   if (!isBrandId(brand) || !enabled.includes(brand)) return null;
-  if (!(MODE_PREFERENCES as readonly unknown[]).includes(mode)) return null;
-  return { brand, mode: mode as ModePreference };
+  if (!(POOL_FILTERS as readonly unknown[]).includes(mode)) return null;
+  return { brand, mode: mode as PoolFilter };
 }
 
 /** Brand and colour base the test override paints. */
@@ -139,7 +139,7 @@ export function testAppearanceTarget(override: TestAppearance): {
   const entry = BRAND_CATALOG.find((candidate) => candidate.id === override.brand);
   return {
     brand: override.brand,
-    base: entry ? resolveMode(override.mode, entry).base : "light"
+    base: entry ? resolveMode(entry).base : "light"
   };
 }
 

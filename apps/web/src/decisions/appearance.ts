@@ -12,51 +12,34 @@ import {
   type ThemeMode
 } from "@fantasy-oscars/shared/brands";
 import {
+  emptyPoolFilters,
+  filteredEntries,
+  fixedInEffect,
   hasRandomSelection,
   resolveAppearance,
   resolveMode,
+  type AppearanceSettings,
   type DailyDraw,
-  type ModePreference,
   type ParsedAppearance,
-  type SingleModePolicy
+  type PoolFilter
 } from "@fantasy-oscars/shared/appearance";
-
-export type LegacyMode = "light" | "dark";
-
-/** A value the legacy colour toggle may have stored; anything else is ignored. */
-export function parseLegacyMode(raw: string | null): LegacyMode | null {
-  return raw === "light" || raw === "dark" ? raw : null;
-}
-
-export type AccountMerge = {
-  /** Browser discoveries the account lacks. */
-  addDiscovered: BrandId[];
-  /** The legacy light or dark choice, when the account has no mode yet. */
-  mode: LegacyMode | null;
-};
 
 /**
  * What a signed-in boot sends on top of the account's own values: discoveries
- * kept in this browser that the account does not have yet, and the legacy
- * light or dark choice when `mode_preference` is still NULL.
+ * kept in this browser that the account does not have yet.
  */
-export function pendingAccountMerge(input: {
-  account: Pick<ParsedAppearance, "discovered" | "modeUnset">;
+export function pendingAccountDiscoveries(input: {
+  account: Pick<ParsedAppearance, "discovered">;
   queue: readonly unknown[];
-  legacyMode: LegacyMode | null;
-}): AccountMerge {
+}): BrandId[] {
   const have = new Set<BrandId>(input.account.discovered);
-  const addDiscovered = [
+  return [
     ...new Set(
       input.queue.filter(
         (id): id is BrandId => isBrandId(id) && id !== STARTING_BRAND && !have.has(id)
       )
     )
   ];
-  return {
-    addDiscovered,
-    mode: input.account.modeUnset ? input.legacyMode : null
-  };
 }
 
 /* ---------------------------------------------------------------------------
@@ -77,10 +60,9 @@ export type AppearanceState = Pick<
 /** A partial body for PATCH /auth/me/preferences; only provided fields are written. */
 export type AppearancePatch = {
   brand_preference?: string | null;
-  mode_preference?: ModePreference;
+  mode_preference?: PoolFilter;
   random_excluded_brands?: BrandId[];
   undiscovered_enabled?: boolean;
-  single_mode_policy?: SingleModePolicy;
   add_discovered_brands?: BrandId[];
   daily_draw?: DailyDraw;
 };
@@ -89,12 +71,12 @@ export type AppearanceOption = { value: string; label: string; disabled?: boolea
 export type AppearanceOptionGroup = { group: string; items: AppearanceOption[] };
 
 export type AppearanceView = {
-  mode: {
-    value: ModePreference;
+  /** The pool filter; an option that would leave nothing to show is disabled. */
+  filter: {
+    value: PoolFilter;
     options: AppearanceOption[];
-    helper: string;
-    /** Shown under Mode when the Fixed theme has a single mode. */
-    note: string | null;
+    /** Shown while an option is unavailable. */
+    helper: string | null;
   };
   selection: {
     value: AppearanceSelection;
@@ -113,20 +95,13 @@ export type AppearanceView = {
     atFloor: boolean;
     helper: string | null;
   } | null;
-  /** Rendered only when it can matter. */
-  conflict: {
-    value: SingleModePolicy;
-    options: AppearanceOption[];
-    helper: string;
-  } | null;
 };
 
 export const APPEARANCE_COPY = {
-  modeHelper: "Theme default uses the mode each theme was designed for.",
+  unavailableHelper: "An option is unavailable when it would leave no themes.",
   randomHelper:
     "A new theme each day, picked from the themes below. Changes here apply from your next daily theme.",
   fixedHelper: "The same theme every day.",
-  conflictHelper: "Some themes come in only one mode.",
   fixedUnavailable: "Your fixed theme isn't available right now, so we're using Random.",
   discoveryHelper: "Themes appear here once you've seen them.",
   floorHelper: "At least one option stays selected.",
@@ -138,20 +113,15 @@ const COLLECTION_HEADINGS: Record<BrandCollection, string> = {
   cinema: "Cinema"
 };
 
-const MODE_OPTIONS: AppearanceOption[] = [
+const FILTER_OPTIONS: { value: PoolFilter; label: string }[] = [
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
-  { value: "theme", label: "Theme default" }
+  { value: "either", label: "Either" }
 ];
 
 const SELECTION_OPTIONS: AppearanceOption[] = [
   { value: "random", label: "Random" },
   { value: "fixed", label: "Fixed" }
-];
-
-const POLICY_OPTIONS: AppearanceOption[] = [
-  { value: "own", label: "Use the theme's own mode" },
-  { value: "exclude", label: "Leave those themes out" }
 ];
 
 type CatalogContext = {
@@ -200,25 +170,34 @@ function groupItems(
 }
 
 /**
- * Everything the Appearance section shows: options, headings, the floor, whether
- * the conflict control is rendered, and the notes under each control.
+ * Everything the Appearance section shows: options, headings, the floor and the
+ * notes under each control. The theme lists hold only themes inside the filter.
  */
 export function deriveAppearanceView(
   state: AppearanceState,
   context: CatalogContext = {}
 ): AppearanceView {
-  const { entries, label } = resolveContext(context);
+  const { catalog, enabled, label } = resolveContext(context);
   const { settings } = state;
+  const entries = filteredEntries({ catalog, enabled, filter: settings.filter });
   const known = knownEntries(entries, state.discovered);
-  const fixedEntry = settings.fixed
-    ? (entries.find((e) => e.id === settings.fixed) ?? null)
-    : null;
+  const fixedId = fixedInEffect({ catalog, enabled, settings });
+  const fixedEntry = entries.find((e) => e.id === fixedId) ?? null;
   const selection: AppearanceSelection = fixedEntry ? "fixed" : "random";
-
-  const modeNote =
-    fixedEntry && fixedEntry.modes.length === 1
-      ? `${label(fixedEntry.id)} has one mode, so this setting doesn't change it.`
-      : null;
+  // A stored Fixed theme that is unreleased or outside the filter.
+  const fixedUnavailable =
+    state.fixedUnavailable || (settings.fixed !== null && !fixedEntry);
+  const empty = emptyPoolFilters({
+    catalog,
+    enabled,
+    discovered: state.discovered,
+    settings
+  });
+  const filterOptions = FILTER_OPTIONS.map((option) =>
+    option.value !== settings.filter && empty.includes(option.value)
+      ? { ...option, disabled: true }
+      : option
+  );
 
   let fixed: AppearanceView["fixed"] = null;
   let random: AppearanceView["random"] = null;
@@ -231,7 +210,9 @@ export function deriveAppearanceView(
     fixed = { value: fixedEntry.id, data: groupItems(listed, label) };
   } else {
     const showUndiscovered = entries.some((e) => !known.includes(e));
-    const undiscoveredOn = showUndiscovered && settings.undiscoveredEnabled;
+    // With nothing seen inside the filter, the draw takes its undiscovered themes.
+    const undiscoveredOn =
+      showUndiscovered && (settings.undiscoveredEnabled || known.length === 0);
     let selectedKnown = known.filter((e) => !settings.excluded.includes(e.id));
     // The floor at read time: a release change emptied every option.
     if (selectedKnown.length === 0 && !undiscoveredOn) selectedKnown = known;
@@ -265,36 +246,30 @@ export function deriveAppearanceView(
     };
   }
 
-  const conflictVisible =
-    settings.mode !== "theme" &&
-    selection === "random" &&
-    known.some((e) => e.modes.length === 1);
-
   return {
-    mode: {
-      value: settings.mode,
-      options: MODE_OPTIONS,
-      helper: APPEARANCE_COPY.modeHelper,
-      note: modeNote
+    filter: {
+      value: settings.filter,
+      options: filterOptions,
+      helper: filterOptions.some((o) => "disabled" in o)
+        ? APPEARANCE_COPY.unavailableHelper
+        : null
     },
     selection: {
       value: selection,
-      options: SELECTION_OPTIONS,
+      // Fixed offers only themes inside the filter, so it needs one to offer.
+      options: SELECTION_OPTIONS.map((option) =>
+        option.value === "fixed" && selection === "random" && known.length === 0
+          ? { ...option, disabled: true }
+          : option
+      ),
       helper:
         selection === "fixed"
           ? APPEARANCE_COPY.fixedHelper
           : APPEARANCE_COPY.randomHelper,
-      note: state.fixedUnavailable ? APPEARANCE_COPY.fixedUnavailable : null
+      note: fixedUnavailable ? APPEARANCE_COPY.fixedUnavailable : null
     },
     fixed,
-    random,
-    conflict: conflictVisible
-      ? {
-          value: settings.singleModePolicy,
-          options: POLICY_OPTIONS,
-          helper: APPEARANCE_COPY.conflictHelper
-        }
-      : null
+    random
   };
 }
 
@@ -308,8 +283,9 @@ export function applyRandomListChange(
   next: readonly string[],
   context: CatalogContext = {}
 ): Pick<AppearancePatch, "random_excluded_brands" | "undiscovered_enabled"> | null {
-  const { catalog, enabled, entries } = resolveContext(context);
+  const { catalog, enabled } = resolveContext(context);
   const { settings } = state;
+  const entries = filteredEntries({ catalog, enabled, filter: settings.filter });
   const known = knownEntries(entries, state.discovered);
   const showUndiscovered = entries.some((e) => !known.includes(e));
 
@@ -326,7 +302,8 @@ export function applyRandomListChange(
       enabled,
       discovered: state.discovered,
       excluded,
-      undiscoveredEnabled
+      undiscoveredEnabled,
+      filter: settings.filter
     })
   ) {
     return null;
@@ -343,11 +320,10 @@ export function applyRandomListChange(
 }
 
 export type AppearanceChange =
-  | { kind: "mode"; mode: ModePreference }
+  | { kind: "filter"; filter: PoolFilter }
   | { kind: "selection"; selection: AppearanceSelection }
   | { kind: "fixed"; brand: BrandId }
-  | { kind: "random-list"; value: readonly string[] }
-  | { kind: "policy"; policy: SingleModePolicy };
+  | { kind: "random-list"; value: readonly string[] };
 
 export type AppearancePlan = {
   patch: AppearancePatch;
@@ -374,68 +350,93 @@ export function planAppearanceChange(
   const { catalog, enabled } = resolveContext(context);
   const { settings } = state;
   const entryFor = (brand: BrandId) => catalog.find((e) => e.id === brand);
-  const onPage = (brand: BrandId, preference: ModePreference) => {
+  const onPage = (brand: BrandId) => {
     const entry = entryFor(brand);
-    return entry ? { brand, mode: resolveMode(preference, entry) } : null;
+    return entry ? { brand, mode: resolveMode(entry) } : null;
   };
   const shown = context.currentBrand ?? STARTING_BRAND;
+  const inFilter = filteredEntries({ catalog, enabled, filter: settings.filter });
+  const fixed = fixedInEffect({ catalog, enabled, settings });
+
+  /** Random applies from now: today's record, or a draw to save with its discovery. */
+  const toRandom = (next: AppearanceSettings) => {
+    const resolved = resolveAppearance({
+      identity: context.identity,
+      day: context.day,
+      catalog,
+      enabled,
+      discovered: state.discovered,
+      settings: { ...next, fixed: null },
+      record: state.draw
+    });
+    const known = new Set<BrandId>([STARTING_BRAND, ...state.discovered]);
+    const patch: AppearancePatch = {};
+    if (resolved.drewNow && resolved.draw) {
+      patch.daily_draw = resolved.draw;
+      if (!known.has(resolved.brand)) patch.add_discovered_brands = [resolved.brand];
+    }
+    return { patch, page: { brand: resolved.brand, mode: resolved.mode } };
+  };
 
   switch (change.kind) {
-    case "mode":
-      if (change.mode === settings.mode) return null;
+    case "filter": {
+      if (change.filter === settings.filter) return null;
+      const empty = emptyPoolFilters({
+        catalog,
+        enabled,
+        discovered: state.discovered,
+        settings
+      });
+      if (empty.includes(change.filter)) return null;
+      const next = { ...settings, filter: change.filter };
+      const patch: AppearancePatch = { mode_preference: change.filter };
+      const nextFixed = fixedInEffect({ catalog, enabled, settings: next });
+      // Under Random the new pool applies from the next draw.
+      if (nextFixed === fixed) return { patch, page: null, clearShuffle: false };
+      if (nextFixed) return { patch, page: onPage(nextFixed), clearShuffle: true };
+      const back = toRandom(next);
       return {
-        patch: { mode_preference: change.mode },
-        page: onPage(shown, change.mode),
-        clearShuffle: false
+        patch: { ...patch, ...back.patch },
+        page: back.page,
+        clearShuffle: true
       };
-    case "policy":
-      if (change.policy === settings.singleModePolicy) return null;
-      return {
-        patch: { single_mode_policy: change.policy },
-        page: null,
-        clearShuffle: false
-      };
+    }
     case "random-list": {
       const patch = applyRandomListChange(state, change.value, context);
       if (!patch || Object.keys(patch).length === 0) return null;
       return { patch, page: null, clearShuffle: false };
     }
     case "fixed":
-      if (!enabled.includes(change.brand) || change.brand === settings.fixed) return null;
+      if (
+        !inFilter.some((e) => e.id === change.brand) ||
+        change.brand === settings.fixed
+      ) {
+        return null;
+      }
       return {
         patch: { brand_preference: change.brand },
-        page: onPage(change.brand, settings.mode),
+        page: onPage(change.brand),
         clearShuffle: true
       };
     case "selection": {
       if (change.selection === "fixed") {
-        if (settings.fixed) return null;
+        if (fixed) return null;
+        // The theme on screen, unless the filter leaves it out.
+        const pin = inFilter.some((e) => e.id === shown)
+          ? shown
+          : knownEntries(inFilter, state.discovered)[0]?.id;
+        if (!pin) return null;
         return {
-          patch: { brand_preference: shown },
-          page: onPage(shown, settings.mode),
+          patch: { brand_preference: pin },
+          page: onPage(pin),
           clearShuffle: true
         };
       }
       if (!settings.fixed && !state.fixedUnavailable) return null;
-      // Back to Random: today's record, or a draw now.
-      const resolved = resolveAppearance({
-        identity: context.identity,
-        day: context.day,
-        catalog,
-        enabled,
-        discovered: state.discovered,
-        settings: { ...settings, fixed: null },
-        record: state.draw
-      });
-      const known = new Set<BrandId>([STARTING_BRAND, ...state.discovered]);
-      const patch: AppearancePatch = { brand_preference: "random" };
-      if (resolved.drewNow && resolved.draw) {
-        patch.daily_draw = resolved.draw;
-        if (!known.has(resolved.brand)) patch.add_discovered_brands = [resolved.brand];
-      }
+      const back = toRandom(settings);
       return {
-        patch,
-        page: { brand: resolved.brand, mode: resolved.mode },
+        patch: { brand_preference: "random", ...back.patch },
+        page: back.page,
         clearShuffle: true
       };
     }
@@ -454,13 +455,12 @@ export function pageForValues(
   const { catalog, enabled } = resolveContext(context);
   const { settings, draw } = state;
   const brand =
-    settings.fixed && enabled.includes(settings.fixed)
-      ? settings.fixed
-      : draw && draw.day >= context.day && enabled.includes(draw.brand)
-        ? draw.brand
-        : (context.currentBrand ?? STARTING_BRAND);
+    fixedInEffect({ catalog, enabled, settings }) ??
+    (draw && draw.day >= context.day && enabled.includes(draw.brand)
+      ? draw.brand
+      : (context.currentBrand ?? STARTING_BRAND));
   const entry = catalog.find((e) => e.id === brand);
-  return entry ? { brand, mode: resolveMode(settings.mode, entry) } : null;
+  return entry ? { brand, mode: resolveMode(entry) } : null;
 }
 
 /** Later fields replace earlier ones; discoveries add up. */
@@ -492,12 +492,11 @@ export function applyAppearancePatch(
     settings.fixed = isBrandId(next) && enabled.includes(next) ? next : null;
     fixedUnavailable = isBrandId(next) && !enabled.includes(next);
   }
-  if (patch.mode_preference) settings.mode = patch.mode_preference;
+  if (patch.mode_preference) settings.filter = patch.mode_preference;
   if (patch.random_excluded_brands) settings.excluded = patch.random_excluded_brands;
   if (patch.undiscovered_enabled !== undefined) {
     settings.undiscoveredEnabled = patch.undiscovered_enabled;
   }
-  if (patch.single_mode_policy) settings.singleModePolicy = patch.single_mode_policy;
   return {
     settings,
     fixedUnavailable,

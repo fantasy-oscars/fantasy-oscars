@@ -1,15 +1,15 @@
-// The per-brand design contract. Every brand fills every slot below, for both
-// colour modes. Values live in one definition file per brand (for example
-// refined-gold.ts); everything else in the app reads the generated CSS custom
-// properties (see css.ts). Raw colours, fonts and radii are allowed only in
-// this folder (enforced by .github/scripts/tokens-check.mjs).
+// The per-brand design contract. Every brand fills every slot below for its one
+// colour mode (its primary mode in BRAND_CATALOG). Values live in one definition
+// file per brand (for example refined-gold.ts); everything else in the app reads
+// the generated CSS custom properties (see css.ts). Raw colours, fonts and radii
+// are allowed only in this folder (enforced by .github/scripts/tokens-check.mjs).
 import type { BrandId } from "@fantasy-oscars/shared/brands";
 import type { FontSlots } from "./fontCatalog";
 
 export const MODES = ["light", "dark"] as const;
 export type Mode = (typeof MODES)[number];
 
-/** Colour slots, filled per brand and per mode. Values are `#rrggbb` or `rgba(r, g, b, a)`. */
+/** Colour slots, filled per brand. Values are `#rrggbb` or `rgba(r, g, b, a)`. */
 export const COLOR_SLOTS = [
   "page",
   "surface",
@@ -30,12 +30,44 @@ export const COLOR_SLOTS = [
 export type ColorSlot = (typeof COLOR_SLOTS)[number];
 export type ColorSlots = Record<ColorSlot, string>;
 
-/** Shadow slots, filled per brand and per mode. Values are CSS box-shadow lists. */
+/** Shadow slots, filled per brand. Values are CSS box-shadow lists. */
 export const SHADOW_SLOTS = ["card", "raised", "overlay", "hero"] as const;
 export type ShadowSlot = (typeof SHADOW_SLOTS)[number];
 export type ShadowSlots = Record<ShadowSlot, string>;
 
-export type ModeSlots = { colors: ColorSlots; shadows: ShadowSlots };
+/**
+ * The Home hero panel (`darkPanel` and `accentPanel` heroes): a fixed fill that
+ * is not one of the page colours, with its own ink. Emitted as `--brand-hero-*`.
+ */
+export type HeroPanelSlots = {
+  /** Fill of the panel (`--brand-hero-panel`). */
+  panel: string;
+  /** Text on the panel (`--brand-hero-ink`, and its channels as `--brand-hero-ink-rgb`). */
+  ink: string;
+  /** Secondary text and the hero CTA edge on the panel (`--brand-hero-muted`). */
+  muted: string;
+  /**
+   * The wordmark's tone colour as it reads on the panel (at least 3:1), or null
+   * when no value of it does; the second word then takes the hero ink
+   * (`--brand-hero-tone`).
+   */
+  tone: string | null;
+};
+
+/**
+ * Colours the brand paints outside its page palette, named for their role.
+ * Emitted under the role names, never under a mode name.
+ */
+export type RoleSlots = {
+  /** Required for a panel hero; null for an `open` hero. */
+  heroPanel: HeroPanelSlots | null;
+  /** Ground of an inverted icon: a dark circle (`--brand-inverted-icon-page`). */
+  invertedIconPage: string;
+  /** Glyph of an inverted icon (`--brand-inverted-icon-text`). */
+  invertedIconText: string;
+  /** Ink of the neutral focus rings on the draft board (`--brand-neutral-focus-ring-rgb`). */
+  neutralFocusRing: string;
+};
 
 export const TEXT_CASES = ["none", "uppercase", "lowercase", "capitalize"] as const;
 export type TextCase = (typeof TEXT_CASES)[number];
@@ -92,8 +124,8 @@ export const HOME_PLACEMENTS = ["column", "masthead", "band"] as const;
 export type HomePlacement = (typeof HOME_PLACEMENTS)[number];
 
 /**
- * `darkPanel`: the dark-mode surface in both modes. `accentPanel`: the light-mode
- * accent in both modes. `open`: type on the page with a rule under it.
+ * `darkPanel`: a dark panel. `accentPanel`: a panel in an accent hue. Both take
+ * their colours from `roles.heroPanel`. `open`: type on the page with a rule under it.
  */
 export const HERO_SURFACES = ["darkPanel", "accentPanel", "open"] as const;
 export type HeroSurface = (typeof HERO_SURFACES)[number];
@@ -241,8 +273,11 @@ export type RoomSlots = {
 
 export type BrandDefinition = {
   id: BrandId;
-  /** Colours and shadows, one set per mode. */
-  modes: Record<Mode, ModeSlots>;
+  /** The brand's one mode: the base of its primary mode in BRAND_CATALOG. */
+  mode: Mode;
+  colors: ColorSlots;
+  shadows: ShadowSlots;
+  roles: RoleSlots;
   type: TypeSlots;
   /** Font files this brand needs; see fontCatalog.ts. */
   fonts: FontSlots;

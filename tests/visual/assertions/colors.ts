@@ -1,8 +1,7 @@
 import { readFileSync } from "node:fs";
 import {
   generateBrandCss,
-  type BrandDefinition,
-  type Mode
+  type BrandDefinition
 } from "../../../apps/web/src/theme/brands";
 import { foTokens } from "../../../apps/web/src/theme/tokens";
 
@@ -14,7 +13,7 @@ import { foTokens } from "../../../apps/web/src/theme/tokens";
 /** Channels 0-255 (not rounded), alpha 0-1. */
 export type Rgba = { r: number; g: number; b: number; a: number };
 
-/** Custom property name to its declared value, for one theme in one mode. */
+/** Custom property name to its declared value, for one theme (a brand in its mode). */
 export type Declarations = ReadonlyMap<string, string>;
 
 export const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
@@ -270,8 +269,6 @@ export function parseBlocks(css: string): Block[] {
   return blocks;
 }
 
-const LIGHT = '[data-mantine-color-scheme="light"]';
-
 /** The `:root` aliases of styles.css (`--panel` and friends), which a few brand values use. */
 function rootAliases(): Array<[string, string]> {
   const css = readFileSync("apps/web/src/styles.css", "utf8");
@@ -285,37 +282,30 @@ const APP_LAYER: ReadonlyArray<[string, string]> = [
   ...rootAliases()
 ];
 
-const layerCache = new WeakMap<
-  BrandDefinition,
-  Partial<Record<Mode, Array<[string, string]>>>
->();
-const declCache = new WeakMap<BrandDefinition, Partial<Record<Mode, Declarations>>>();
+const layerCache = new WeakMap<BrandDefinition, Array<[string, string]>>();
+const declCache = new WeakMap<BrandDefinition, Declarations>();
 
-/** Brand-layer declarations as `generateBrandCss` emits them for `brand` in `mode`, unscoped. */
-export function brandLayer(brand: BrandDefinition, mode: Mode): Array<[string, string]> {
-  const cached = layerCache.get(brand)?.[mode];
+/**
+ * Brand-layer declarations as `generateBrandCss` emits them for `brand`, in its one mode:
+ * the unscoped `:root` block, which carries the fallback brand in full, with the shared
+ * colours of its scheme.
+ */
+export function brandLayer(brand: BrandDefinition): Array<[string, string]> {
+  const cached = layerCache.get(brand);
   if (cached) return cached;
   const blocks = parseBlocks(generateBrandCss([brand], brand));
-  const root = blocks.filter(
-    (b) => b.selector.startsWith(":root") && !b.selector.includes("data-brand")
-  );
-  const common = root.find((b) => b.selector === ":root");
-  const scoped = root.find((b) =>
-    mode === "light"
-      ? b.selector === `:root${LIGHT}`
-      : b.selector === `:root:not(${LIGHT})`
-  );
-  if (!common || !scoped) throw new Error("unexpected generated brand CSS shape");
-  const out: Array<[string, string]> = [...common.decls, ...scoped.decls];
-  layerCache.set(brand, { ...layerCache.get(brand), [mode]: out });
+  const root = blocks.find((b) => b.selector === ":root");
+  if (!root) throw new Error("unexpected generated brand CSS shape");
+  const out: Array<[string, string]> = [...root.decls];
+  layerCache.set(brand, out);
   return out;
 }
 
 /** Everything a colour expression from the registry may refer to, for one theme. */
-export function themeDeclarations(brand: BrandDefinition, mode: Mode): Declarations {
-  const cached = declCache.get(brand)?.[mode];
+export function themeDeclarations(brand: BrandDefinition): Declarations {
+  const cached = declCache.get(brand);
   if (cached) return cached;
-  const out: Declarations = new Map([...APP_LAYER, ...brandLayer(brand, mode)]);
-  declCache.set(brand, { ...declCache.get(brand), [mode]: out });
+  const out: Declarations = new Map([...APP_LAYER, ...brandLayer(brand)]);
+  declCache.set(brand, out);
   return out;
 }

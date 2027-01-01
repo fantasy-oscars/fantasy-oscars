@@ -40,7 +40,7 @@ export type PlannedShuffle = {
 /**
  * Draws the next shuffle (prescription 05, 4.9) and records it: `fo:shuffle` is
  * read here, at click time, so open tabs share the rounds and `seq`. The
- * account's saved preference and Mode are only read, never written. A new theme
+ * account's saved preference and filter are only read, never written. A new theme
  * is queued in `fo:discovered` until the account confirms it. Returns null when
  * there is nothing else to show.
  */
@@ -94,7 +94,7 @@ export function planWordmarkShuffle(input: {
   if (isNew) saveDiscoveredQueue([...queue, result.brand]);
   return {
     brand: result.brand,
-    mode: resolveMode(settings.mode, entry),
+    mode: resolveMode(entry),
     identity,
     discovery: isNew ? result.brand : null
   };

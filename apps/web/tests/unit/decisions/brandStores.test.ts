@@ -14,7 +14,7 @@ import {
   userIdentity,
   type StoredAppearanceState
 } from "@/decisions/brand";
-import { parseLegacyMode, pendingAccountMerge } from "@/decisions/appearance";
+import { pendingAccountDiscoveries } from "@/decisions/appearance";
 
 const rounds = { ceremony: [], cinema: [] };
 const NOW = { year: 2026, month: 5, day: 5, hour: 12 };
@@ -112,11 +112,13 @@ describe("store parsers", () => {
   });
 
   it("resolves the override's colour base through the theme's modes", () => {
-    expect(testAppearanceTarget({ brand: "noir", mode: "theme" })).toEqual({
+    expect(testAppearanceTarget({ brand: "noir", mode: "either" })).toEqual({
       brand: "noir",
       base: "dark"
     });
-    expect(testAppearanceTarget({ brand: "noir", mode: "light" }).base).toBe("light");
+    expect(testAppearanceTarget({ brand: "ballot", mode: "light" }).base).toBe("light");
+    // Noir renders its primary mode whatever is asked.
+    expect(testAppearanceTarget({ brand: "noir", mode: "light" }).base).toBe("dark");
   });
 });
 
@@ -133,54 +135,22 @@ describe("resolvePrepaintAppearance", () => {
   it("lets the test override win over everything stored", () => {
     const stored = {
       ...empty,
-      testOverride: { brand: "noir" as const, mode: "light" as const }
+      testOverride: { brand: "ballot" as const, mode: "light" as const }
     };
     expect(resolvePrepaintAppearance({ stored, now: NOW, enabled: BRAND_IDS })).toEqual({
-      brand: "noir",
+      brand: "ballot",
       base: "light"
     });
   });
 });
 
-describe("legacy mode and the merge at login", () => {
-  it("accepts only light or dark", () => {
-    expect(parseLegacyMode("light")).toBe("light");
-    expect(parseLegacyMode("dark")).toBe("dark");
-    for (const bad of [null, "auto", "", "Dark"]) expect(parseLegacyMode(bad)).toBeNull();
-  });
-
+describe("the merge at login", () => {
   it("sends discoveries the account lacks, skipping the starting theme and duplicates", () => {
     expect(
-      pendingAccountMerge({
-        account: { discovered: ["noir"], modeUnset: false },
-        queue: ["ballot", "noir", "refined-gold", "ballot", "gold"],
-        legacyMode: null
+      pendingAccountDiscoveries({
+        account: { discovered: ["noir"] },
+        queue: ["ballot", "noir", "refined-gold", "ballot", "gold"]
       })
-    ).toEqual({ addDiscovered: ["ballot"], mode: null });
-  });
-
-  it("copies the legacy mode only while the account has none", () => {
-    const base = { discovered: [], queue: [] as string[] };
-    expect(
-      pendingAccountMerge({
-        ...base,
-        account: { discovered: [], modeUnset: true },
-        legacyMode: "dark"
-      }).mode
-    ).toBe("dark");
-    expect(
-      pendingAccountMerge({
-        ...base,
-        account: { discovered: [], modeUnset: false },
-        legacyMode: "dark"
-      }).mode
-    ).toBeNull();
-    expect(
-      pendingAccountMerge({
-        ...base,
-        account: { discovered: [], modeUnset: true },
-        legacyMode: null
-      }).mode
-    ).toBeNull();
+    ).toEqual(["ballot"]);
   });
 });

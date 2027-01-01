@@ -212,82 +212,136 @@ describe("deriveAppearanceView: Fixed and Random", () => {
     ]);
   });
 
-  it("Fixed on a single-mode theme explains that Mode does not change it", () => {
-    const context = {
-      enabled: FIXTURE_ENABLED,
-      catalog: FIXTURE,
-      labels: FIXTURE_LABELS
-    };
-    const single = deriveAppearanceView(
-      state({ discovered: [cinemaB], settings: { fixed: cinemaB } }),
-      context
-    );
-    expect(single.mode.note).toBe(
-      "Cinema B has one mode, so this setting doesn't change it."
-    );
-    const double = deriveAppearanceView(
-      state({ discovered: [cinemaA], settings: { fixed: cinemaA } }),
-      context
-    );
-    expect(double.mode.note).toBeNull();
-  });
-
-  it("Mode offers Light, Dark and Theme default", () => {
-    const view = deriveAppearanceView(state({ settings: { mode: "dark" } }), {
-      enabled: ALL
-    });
-    expect(view.mode.value).toBe("dark");
-    expect(view.mode.options.map((o) => o.label)).toEqual([
-      "Light",
-      "Dark",
-      "Theme default"
+  it("the filter offers Light, Dark and Either, with Either the default", () => {
+    const view = deriveAppearanceView(state(), { enabled: ALL });
+    expect(view.filter.value).toBe("either");
+    expect(view.filter.options).toEqual([
+      { value: "light", label: "Light" },
+      { value: "dark", label: "Dark" },
+      { value: "either", label: "Either" }
     ]);
-    expect(view.mode.helper).toBe(APPEARANCE_COPY.modeHelper);
+    expect(view.filter.helper).toBeNull();
   });
 });
 
-describe("deriveAppearanceView: single-mode control", () => {
-  const context = { enabled: FIXTURE_ENABLED, catalog: FIXTURE, labels: FIXTURE_LABELS };
+describe("deriveAppearanceView: pool filter", () => {
+  const disabled = (view: ReturnType<typeof deriveAppearanceView>) =>
+    view.filter.options.filter((o) => o.disabled).map((o) => o.value);
 
-  it("is never shown with the shipped catalog", () => {
-    for (const mode of ["light", "dark", "theme"] as const) {
-      const view = deriveAppearanceView(
-        state({ discovered: [...ALL], settings: { mode } }),
-        { enabled: ALL }
-      );
-      expect(view.conflict).toBeNull();
-    }
+  it("marks a filter that would leave no themes as unavailable", () => {
+    const view = deriveAppearanceView(
+      state({ settings: { undiscoveredEnabled: false } }),
+      { enabled: ALL }
+    );
+    expect(disabled(view)).toEqual(["dark"]);
+    expect(view.filter.helper).toBe(APPEARANCE_COPY.unavailableHelper);
   });
 
-  it("is shown for Light or Dark, Random and a discovered single-mode theme", () => {
+  it("the Random list holds only themes inside the filter", () => {
     const view = deriveAppearanceView(
-      state({ discovered: [cinemaB], settings: { mode: "light" } }),
+      state({ discovered: ["noir", "ballot"], settings: { filter: "dark" } }),
+      { enabled: ALL }
+    );
+    expect(optionValues(view.random?.data)).toEqual([UNDISCOVERED_VALUE, "noir"]);
+    expect(view.random?.value).toEqual([UNDISCOVERED_VALUE, "noir"]);
+  });
+
+  it("Fixed offers only themes inside the filter", () => {
+    const view = deriveAppearanceView(
+      state({
+        discovered: ["noir", "ballot"],
+        settings: { fixed: "noir", filter: "dark" }
+      }),
+      { enabled: ALL }
+    );
+    expect(view.fixed?.data.flatMap((g) => g.items.map((o) => o.value))).toEqual([
+      "noir"
+    ]);
+  });
+
+  it("a Fixed theme outside the filter shows the unavailable fallback", () => {
+    const view = deriveAppearanceView(
+      state({ discovered: ["ballot"], settings: { fixed: "ballot", filter: "dark" } }),
+      { enabled: ALL }
+    );
+    expect(view.selection.value).toBe("random");
+    expect(view.selection.note).toBe(APPEARANCE_COPY.fixedUnavailable);
+    expect(view.fixed).toBeNull();
+    // Nothing seen is dark, so there is nothing for Fixed to offer.
+    expect(view.selection.options[1]?.disabled).toBe(true);
+  });
+
+  it("a stored filter with nothing seen inside it draws its undiscovered themes", () => {
+    const view = deriveAppearanceView(
+      state({ settings: { filter: "dark", undiscoveredEnabled: false } }),
+      { enabled: ALL }
+    );
+    expect(view.random?.value).toEqual([UNDISCOVERED_VALUE]);
+  });
+});
+
+describe("planAppearanceChange: pool filter", () => {
+  const context = {
+    enabled: ALL,
+    currentBrand: "ballot" as BrandId,
+    identity: "user:42",
+    day: 20766
+  };
+
+  it("under Random writes the filter and leaves the page for the next draw", () => {
+    expect(
+      planAppearanceChange({ kind: "filter", filter: "dark" }, state(), context)
+    ).toEqual({
+      patch: { mode_preference: "dark" },
+      page: null,
+      clearShuffle: false
+    });
+  });
+
+  it("refuses a filter that would leave an empty pool", () => {
+    expect(
+      planAppearanceChange(
+        { kind: "filter", filter: "dark" },
+        state({ settings: { undiscoveredEnabled: false } }),
+        context
+      )
+    ).toBeNull();
+  });
+
+  it("falls back to Random when the Fixed theme leaves the filter, and draws", () => {
+    const plan = planAppearanceChange(
+      { kind: "filter", filter: "dark" },
+      state({ settings: { fixed: "ballot" } }),
       context
     );
-    expect(view.conflict?.options.map((o) => o.label)).toEqual([
-      "Use the theme's own mode",
-      "Leave those themes out"
-    ]);
-    expect(view.conflict?.helper).toBe(APPEARANCE_COPY.conflictHelper);
-    expect(view.conflict?.value).toBe("own");
+    expect(plan?.patch.mode_preference).toBe("dark");
+    expect(plan?.patch.brand_preference).toBeUndefined();
+    expect(["red-carpet", "noir"]).toContain(plan?.patch.daily_draw?.brand);
+    expect(plan?.patch.add_discovered_brands).toEqual([plan?.patch.daily_draw?.brand]);
+    expect(plan?.page?.mode).toEqual(DARK_MODE);
+    expect(plan?.clearShuffle).toBe(true);
   });
 
-  it("is hidden for Theme default, Fixed, or when the single-mode theme is undiscovered", () => {
+  it("restores the Fixed theme when it comes back inside the filter", () => {
+    const plan = planAppearanceChange(
+      { kind: "filter", filter: "either" },
+      state({ settings: { fixed: "ballot", filter: "dark" } }),
+      context
+    );
+    expect(plan?.page).toEqual({ brand: "ballot", mode: LIGHT_MODE });
+    expect(plan?.patch).toEqual({ mode_preference: "either" });
+  });
+
+  it("will not fix a theme outside the filter", () => {
+    const dark = state({ discovered: ["noir"], settings: { filter: "dark" } });
     expect(
-      deriveAppearanceView(
-        state({ discovered: [cinemaB], settings: { mode: "theme" } }),
-        context
-      ).conflict
+      planAppearanceChange({ kind: "fixed", brand: "ballot" }, dark, context)
     ).toBeNull();
+    // The theme on screen is light, so Fixed pins a dark one instead.
     expect(
-      deriveAppearanceView(
-        state({ discovered: [cinemaB], settings: { mode: "dark", fixed: cinemaB } }),
-        context
-      ).conflict
-    ).toBeNull();
-    expect(
-      deriveAppearanceView(state({ settings: { mode: "dark" } }), context).conflict
-    ).toBeNull();
+      planAppearanceChange({ kind: "selection", selection: "fixed" }, dark, context)
+        ?.patch
+    ).toEqual({ brand_preference: "noir" });
   });
 });
 
@@ -356,38 +410,9 @@ describe("planAppearanceChange", () => {
   };
   const discovered: BrandId[] = ["ballot", "noir"];
 
-  it("Mode repaints the theme on screen in the resolved mode", () => {
-    const plan = planAppearanceChange(
-      { kind: "mode", mode: "dark" },
-      state({ discovered }),
-      context
-    );
-    expect(plan?.patch).toEqual({ mode_preference: "dark" });
-    expect(plan?.page).toEqual({ brand: "ballot", mode: DARK_MODE });
-    expect(plan?.clearShuffle).toBe(false);
-  });
-
-  it("Mode to Theme default uses the theme's primary mode", () => {
-    const plan = planAppearanceChange(
-      { kind: "mode", mode: "theme" },
-      state({ discovered, settings: { mode: "dark" } }),
-      { ...context, currentBrand: "noir" }
-    );
-    expect(plan?.page).toEqual({ brand: "noir", mode: DARK_MODE });
-    const light = planAppearanceChange(
-      { kind: "mode", mode: "theme" },
-      state({ discovered, settings: { mode: "dark" } }),
-      context
-    );
-    expect(light?.page).toEqual({ brand: "ballot", mode: LIGHT_MODE });
-  });
-
   it("an unchanged value writes nothing", () => {
     expect(
-      planAppearanceChange({ kind: "mode", mode: "theme" }, state(), context)
-    ).toBeNull();
-    expect(
-      planAppearanceChange({ kind: "policy", policy: "own" }, state(), context)
+      planAppearanceChange({ kind: "filter", filter: "either" }, state(), context)
     ).toBeNull();
   });
 
@@ -443,7 +468,7 @@ describe("planAppearanceChange", () => {
     }
   });
 
-  it("Random-list and conflict changes do not touch the page", () => {
+  it("Random-list changes do not touch the page", () => {
     const list = planAppearanceChange(
       { kind: "random-list", value: [UNDISCOVERED_VALUE, "refined-gold", "ballot"] },
       state({ discovered }),
@@ -451,13 +476,6 @@ describe("planAppearanceChange", () => {
     );
     expect(list?.patch).toEqual({ random_excluded_brands: ["noir"] });
     expect(list?.page).toBeNull();
-    const policy = planAppearanceChange(
-      { kind: "policy", policy: "exclude" },
-      state(),
-      context
-    );
-    expect(policy?.patch).toEqual({ single_mode_policy: "exclude" });
-    expect(policy?.page).toBeNull();
   });
 
   it("a rejected Random-list change plans nothing", () => {
@@ -488,17 +506,15 @@ describe("patches", () => {
         mode_preference: "light",
         random_excluded_brands: ["ballot"],
         undiscovered_enabled: false,
-        single_mode_policy: "exclude",
         add_discovered_brands: ["noir"]
       },
       ALL
     );
     expect(next.settings).toEqual({
       fixed: "noir",
-      mode: "light",
+      filter: "light",
       excluded: ["ballot"],
-      undiscoveredEnabled: false,
-      singleModePolicy: "exclude"
+      undiscoveredEnabled: false
     });
     expect(next.discovered).toEqual(["ballot", "noir"]);
     expect(
@@ -526,9 +542,9 @@ describe("pageForValues", () => {
   };
 
   it("keeps the theme on screen when there is nothing to draw from", () => {
-    expect(pageForValues(state({ settings: { mode: "dark" } }), context)).toEqual({
+    expect(pageForValues(state({ settings: { filter: "dark" } }), context)).toEqual({
       brand: "ballot",
-      mode: DARK_MODE
+      mode: LIGHT_MODE
     });
   });
 

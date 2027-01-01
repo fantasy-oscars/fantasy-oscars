@@ -1,28 +1,9 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { ARCHIVO, BARLOW, INSTRUMENT } from "./stacks";
 
 // A film festival programme: white and laurel green, flat tiles, heavy Archivo
 // titles, generous corners. Values follow
 // docs/design/prescriptions/02-brand-tokens.md (3.8).
-const dark: ColorSlots = {
-  page: "#0e0e0e",
-  surface: "#181816",
-  raised: "#181816",
-  sunken: "#22221f",
-  text: "#f5f5f2",
-  muted: "#a6a59e",
-  faint: "#484847",
-  rule: "#33332f",
-  ruleStrong: "#6d6d6b",
-  // A fill only in dark mode (3.00 on the page); thin readers use `text` (4.6).
-  primary: "#1f6b4a",
-  onPrimary: "#ffffff",
-  accent: "#4fbf8a",
-  link: "#4fbf8a",
-  linkHover: "#8fd9b5",
-  focusRing: "#f5f5f2"
-};
-
 const light: ColorSlots = {
   page: "#ffffff",
   surface: "#f5f5f2",
@@ -49,19 +30,20 @@ const lightShadows: ShadowSlots = {
   hero: "0 0 0 0 transparent"
 };
 
-const darkShadows: ShadowSlots = {
-  card: "0 0 0 0 transparent",
-  raised: "0 0 0 0 transparent",
-  overlay: "0 0 0 1px #6d6d6b",
-  hero: "0 0 0 1px #1f6b4a"
+// The hero is a near-black panel with white ink; the gold full stop reads on it.
+const roles: RoleSlots = {
+  heroPanel: { panel: "#181816", ink: "#f5f5f2", muted: "#a6a59e", tone: "#e2c25a" },
+  invertedIconPage: "#0e0e0e",
+  invertedIconText: "#f5f5f2",
+  neutralFocusRing: "#0e0e0e"
 };
 
 export const festival: BrandDefinition = {
   id: "festival",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "light",
+  colors: light,
+  shadows: lightShadows,
+  roles,
   type: {
     displayFont: ARCHIVO,
     bodyFont: INSTRUMENT,

@@ -45,23 +45,21 @@ export type BrandCatalogEntry = {
   modes: readonly [ThemeMode, ...ThemeMode[]];
 };
 
-const LIGHT_FIRST = [LIGHT_MODE, DARK_MODE] as const;
-const DARK_FIRST = [DARK_MODE, LIGHT_MODE] as const;
-
 const ceremony = (id: BrandId, modes: BrandCatalogEntry["modes"]): BrandCatalogEntry => ({
   id,
   collection: "ceremony",
   modes
 });
 
+/** Each Ceremony theme has one mode, its primary one. */
 export const BRAND_CATALOG: readonly BrandCatalogEntry[] = [
-  ceremony("refined-gold", LIGHT_FIRST),
-  ceremony("red-carpet", DARK_FIRST),
-  ceremony("ballot", LIGHT_FIRST),
-  ceremony("noir", DARK_FIRST),
-  ceremony("festival", LIGHT_FIRST),
-  ceremony("technicolor", LIGHT_FIRST),
-  ceremony("lightbox", LIGHT_FIRST)
+  ceremony("refined-gold", [LIGHT_MODE]),
+  ceremony("red-carpet", [DARK_MODE]),
+  ceremony("ballot", [LIGHT_MODE]),
+  ceremony("noir", [DARK_MODE]),
+  ceremony("festival", [LIGHT_MODE]),
+  ceremony("technicolor", [LIGHT_MODE]),
+  ceremony("lightbox", [LIGHT_MODE])
 ];
 
 /** Kept apart from the catalog so the pre-paint script can tree-shake it. */

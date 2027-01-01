@@ -18,8 +18,6 @@ const DISCOVERED_KEY = "fo:discovered";
 const SHUFFLE_KEY = "fo:shuffle";
 const ANON_ID_KEY = "fo:anon-id";
 export const TEST_APPEARANCE_KEY = "fo:test-appearance";
-/** Written by the old colour toggle; read once at first login, then removed. */
-export const LEGACY_COLOR_SCHEME_KEY = "mantine-color-scheme-value";
 
 /** Keys and stores retired by the day record; removed at every boot. */
 const RETIRED_LOCAL_KEYS = ["fo:brand-last", "fo:brand-preference"] as const;
@@ -135,14 +133,6 @@ export function clearShuffle(): void {
 
 export function loadTestAppearance(enabled: readonly BrandId[]): TestAppearance | null {
   return parseTestAppearance(read(TEST_APPEARANCE_KEY), enabled);
-}
-
-export function loadLegacyColorScheme(): string | null {
-  return read(LEGACY_COLOR_SCHEME_KEY);
-}
-
-export function clearLegacyColorScheme(): void {
-  remove(LEGACY_COLOR_SCHEME_KEY);
 }
 
 /** Removes the keys the day record replaced (the per-tab pin, the last brand, the local preference). */

@@ -3,6 +3,8 @@ import {
   buildGroups,
   drawDaily,
   drawShuffle,
+  emptyPoolFilters,
+  fixedInEffect,
   groupShares,
   hasRandomSelection,
   parseAppearance,
@@ -41,10 +43,9 @@ const FIXTURE: readonly BrandCatalogEntry[] = [
 const FIXTURE_ENABLED: readonly BrandId[] = [...C7, cinemaA, cinemaB, cinemaC];
 
 const DEFAULTS: DrawSettings = {
-  mode: "theme",
+  filter: "either",
   excluded: [],
-  undiscoveredEnabled: true,
-  singleModePolicy: "own"
+  undiscoveredEnabled: true
 };
 
 const DAY = 20766;
@@ -247,42 +248,20 @@ describe("daily draw vectors (prescription 4.3)", () => {
     expect(groupShares(off)).toEqual({ cinemaNew: 0, cinemaSeen: 1, ceremony: 0 });
   });
 
-  it("example 5: single-mode policy, with the use-them-anyway restore", () => {
-    const light: DrawSettings = {
-      ...DEFAULTS,
-      mode: "light",
-      singleModePolicy: "exclude"
-    };
+  it("example 5: the filter narrows every group by primary mode", () => {
     const pools = buildGroups({
       catalog: FIXTURE,
       enabled: FIXTURE_ENABLED,
       discovered: [cinemaB],
-      settings: light
+      settings: { ...DEFAULTS, filter: "dark" }
     });
+    // cinema-a offers dark too, but its primary mode is light.
     expect(pools).toEqual({
-      cinemaNew: [cinemaA, cinemaC],
-      cinemaSeen: [],
-      ceremony: [...C7]
+      cinemaNew: [cinemaC],
+      cinemaSeen: [cinemaB],
+      ceremony: ["red-carpet", "noir"]
     });
-
-    const restored = buildGroups({
-      catalog: FIXTURE,
-      enabled: FIXTURE_ENABLED,
-      discovered: [cinemaB],
-      settings: { ...light, excluded: ["refined-gold"], undiscoveredEnabled: false }
-    });
-    expect(restored).toEqual({ cinemaNew: [], cinemaSeen: [cinemaB], ceremony: [] });
-    expect(groupShares(restored).cinemaSeen).toBe(1);
-  });
-
-  it("example 5: the policy does nothing in Theme default mode", () => {
-    const pools = buildGroups({
-      catalog: FIXTURE,
-      enabled: FIXTURE_ENABLED,
-      discovered: [cinemaB],
-      settings: { ...DEFAULTS, singleModePolicy: "exclude" }
-    });
-    expect(pools.cinemaSeen).toEqual([cinemaB]);
+    expect(groupShares(pools)).toMatchObject({ cinemaNew: 0.05, cinemaSeen: 0.05 });
   });
 
   it("example 6: Undiscovered off", () => {
@@ -368,22 +347,125 @@ describe("hasRandomSelection", () => {
 });
 
 describe("resolveMode", () => {
-  const dark = BRAND_CATALOG.find((e) => e.id === "noir")!;
-  const single = FIXTURE.find((e) => e.id === cinemaB)!;
+  it("is always the primary mode", () => {
+    const entry = (brand: BrandId) => FIXTURE.find((e) => e.id === brand)!;
+    expect(resolveMode(entry("noir"))).toEqual(DARK_MODE);
+    expect(resolveMode(entry(cinemaA))).toEqual(LIGHT_MODE);
+    expect(resolveMode(entry(cinemaC))).toEqual(DARK_MODE);
+    expect(resolveMode(entry(cinemaB))).toEqual({ id: "sepia", base: "dark" });
+  });
+});
 
-  it("theme default is the primary mode", () => {
-    expect(resolveMode("theme", dark)).toEqual(DARK_MODE);
-    expect(resolveMode("theme", BRAND_CATALOG[0]!)).toEqual(LIGHT_MODE);
+describe("pool filter", () => {
+  const DARK: DrawSettings = { ...DEFAULTS, filter: "dark" };
+  const darkIds: BrandId[] = ["red-carpet", "noir"];
+
+  it("draws only themes on the filter's base, in rounds with no consecutive repeat", () => {
+    const draws = run(USER, range(DAY, 10), { settings: () => DARK });
+    for (let i = 0; i < draws.length; i += 2) {
+      expect(new Set(draws.slice(i, i + 2).map((d) => d.brand))).toEqual(
+        new Set(darkIds)
+      );
+    }
+    for (let i = 1; i < draws.length; i += 1) {
+      expect(draws[i]!.brand).not.toBe(draws[i - 1]!.brand);
+    }
+    const light = run(USER, range(DAY, 20), {
+      settings: () => ({ ...DEFAULTS, filter: "light" })
+    });
+    expect(light.some((d) => darkIds.includes(d.brand))).toBe(false);
   });
 
-  it("light and dark pick the mode on that base", () => {
-    expect(resolveMode("light", dark)).toEqual(LIGHT_MODE);
-    expect(resolveMode("dark", BRAND_CATALOG[0]!)).toEqual(DARK_MODE);
+  it("keeps the floor inside the pool", () => {
+    const settings: DrawSettings = {
+      ...DARK,
+      excluded: darkIds,
+      undiscoveredEnabled: false
+    };
+    expect(buildGroups({ discovered: ["noir"], settings }).ceremony).toEqual(["noir"]);
   });
 
-  it("a single-mode theme uses its only mode", () => {
-    expect(resolveMode("light", single)).toEqual({ id: "sepia", base: "dark" });
-    expect(resolveMode("dark", single).base).toBe("dark");
+  it("reports the filters that would leave an empty pool", () => {
+    const off: DrawSettings = { ...DEFAULTS, undiscoveredEnabled: false };
+    expect(emptyPoolFilters({ discovered: [], settings: off })).toEqual(["dark"]);
+    expect(emptyPoolFilters({ discovered: ["noir"], settings: off })).toEqual([]);
+    expect(emptyPoolFilters({ discovered: [], settings: DEFAULTS })).toEqual([]);
+    expect(
+      emptyPoolFilters({
+        discovered: [],
+        settings: DEFAULTS,
+        enabled: ["refined-gold"]
+      })
+    ).toEqual(["dark"]);
+  });
+
+  it("a stored filter with nothing selected draws its undiscovered themes", () => {
+    const pools = buildGroups({
+      discovered: [],
+      settings: { ...DARK, undiscoveredEnabled: false }
+    });
+    expect(pools.ceremony).toEqual(darkIds);
+  });
+
+  it("is ignored only when no released theme matches", () => {
+    const pools = buildGroups({
+      discovered: [],
+      settings: DARK,
+      enabled: ["refined-gold"]
+    });
+    expect(pools.ceremony).toEqual(["refined-gold"]);
+  });
+
+  it("limits the Random selection check to the themes inside it", () => {
+    const base = { discovered: ["noir"] as BrandId[], undiscoveredEnabled: false };
+    expect(hasRandomSelection({ ...base, excluded: ["noir"], filter: "dark" })).toBe(
+      false
+    );
+    expect(hasRandomSelection({ ...base, excluded: ["noir"] })).toBe(true);
+  });
+
+  it("a Fixed theme outside the filter falls back to Random", () => {
+    const settings: AppearanceSettings = { ...DARK, fixed: "ballot" };
+    const input = { identity: USER, day: DAY, discovered: [] as BrandId[] };
+    const out = resolveAppearance({ ...input, settings, record: null });
+    expect(out.drewNow).toBe(true);
+    expect(darkIds).toContain(out.brand);
+    expect(
+      resolveAppearance({
+        ...input,
+        settings: { ...settings, filter: "light" },
+        record: null
+      })
+    ).toMatchObject({ brand: "ballot", drewNow: false });
+    expect(fixedInEffect({ settings })).toBeNull();
+    expect(fixedInEffect({ settings: { fixed: "noir", filter: "dark" } })).toBe("noir");
+  });
+
+  it("shuffles inside the filter, treating an outside Fixed theme as Random", () => {
+    const result = drawShuffle({
+      identity: USER,
+      day: DAY,
+      discovered: [],
+      settings: { ...DARK, fixed: "ballot" },
+      current: "noir",
+      rounds: null,
+      seq: 0
+    });
+    expect(result?.brand).toBe("red-carpet");
+  });
+
+  it("does not widen a Fixed shuffle to undiscovered themes", () => {
+    expect(
+      drawShuffle({
+        identity: USER,
+        day: DAY,
+        discovered: [],
+        settings: { ...DARK, fixed: "noir" },
+        current: "noir",
+        rounds: null,
+        seq: 0
+      })
+    ).toBeNull();
   });
 });
 
@@ -436,15 +518,10 @@ describe("resolveAppearance", () => {
     expect(shuffled.brand).toBe("noir");
   });
 
-  it("resolves the mode for the resulting theme", () => {
-    const result = resolveAppearance({
-      ...base,
-      enabled: ["noir"],
-      settings: { ...settings, mode: "light" },
-      record: null
-    });
+  it("renders the resulting theme's primary mode", () => {
+    const result = resolveAppearance({ ...base, enabled: ["noir"], record: null });
     expect(result.brand).toBe("noir");
-    expect(result.mode).toEqual(LIGHT_MODE);
+    expect(result.mode).toEqual(DARK_MODE);
   });
 });
 
@@ -459,13 +536,11 @@ describe("parseAppearance", () => {
       );
       expect(parsed.settings).toEqual({
         fixed: null,
-        mode: "theme",
+        filter: "either",
         excluded: [],
-        undiscoveredEnabled: true,
-        singleModePolicy: "own"
+        undiscoveredEnabled: true
       });
       expect(parsed.fixedUnavailable).toBe(false);
-      expect(parsed.modeUnset).toBe(true);
       expect(parsed.draw).toBeNull();
     }
   });
@@ -487,7 +562,6 @@ describe("parseAppearance", () => {
           mode_preference: "dark",
           random_excluded_brands: ["noir", "ballot", "nope", "noir"],
           undiscovered_enabled: false,
-          single_mode_policy: "exclude",
           discovered_brands: ["ballot", "noir"],
           daily_draw: {
             day: 5,
@@ -499,12 +573,10 @@ describe("parseAppearance", () => {
       enabled
     );
     expect(parsed.settings).toMatchObject({
-      mode: "dark",
+      filter: "dark",
       excluded: ["noir"],
-      undiscoveredEnabled: false,
-      singleModePolicy: "exclude"
+      undiscoveredEnabled: false
     });
-    expect(parsed.modeUnset).toBe(false);
     expect(parsed.discovered).toEqual(["noir"]);
     expect(parsed.draw).toEqual({
       day: 5,
@@ -527,17 +599,20 @@ describe("parseAppearance", () => {
       {
         appearance: {
           mode_preference: "sepia",
-          undiscovered_enabled: "yes",
-          single_mode_policy: "other"
+          undiscovered_enabled: "yes"
         }
       },
       enabled
     );
     expect(parsed.settings).toMatchObject({
-      mode: "theme",
-      undiscoveredEnabled: true,
-      singleModePolicy: "own"
+      filter: "either",
+      undiscoveredEnabled: true
     });
+    // The old "theme" value, as a cached snapshot may still hold it.
+    expect(
+      parseAppearance({ appearance: { mode_preference: "theme" } }, enabled).settings
+        .filter
+    ).toBe("either");
   });
 });
 
@@ -559,7 +634,7 @@ describe("updatePreferencesBodySchema", () => {
       updatePreferencesBodySchema.safeParse({ brand_preference: null }).success
     ).toBe(true);
     expect(updatePreferencesBodySchema.safeParse({ mode_preference: null }).success).toBe(
-      true
+      false
     );
     expect(
       updatePreferencesBodySchema.safeParse({ undiscovered_enabled: false }).success
@@ -616,10 +691,13 @@ describe("updatePreferencesBodySchema", () => {
 
   it("validates the scalar fields", () => {
     const ok = (body: object) => updatePreferencesBodySchema.safeParse(body).success;
-    expect(ok({ mode_preference: "theme" })).toBe(true);
+    for (const value of ["light", "dark", "either"]) {
+      expect(ok({ mode_preference: value })).toBe(true);
+    }
+    expect(ok({ mode_preference: "theme" })).toBe(false);
     expect(ok({ mode_preference: "sepia" })).toBe(false);
-    expect(ok({ single_mode_policy: "exclude" })).toBe(true);
-    expect(ok({ single_mode_policy: null })).toBe(false);
+    // The removed policy is not a preference any more.
+    expect(ok({ single_mode_policy: "exclude" })).toBe(false);
     expect(ok({ undiscovered_enabled: "no" })).toBe(false);
     expect(ok({ brand_preference: "rotate" })).toBe(true);
     expect(ok({ brand_preference: "gold" })).toBe(false);
@@ -831,21 +909,5 @@ describe("drawShuffle", () => {
     // cinemaNew 5 % plus cinemaSeen 5 %.
     expect(cinema / trials).toBeGreaterThan(0.07);
     expect(cinema / trials).toBeLessThan(0.13);
-  });
-
-  it("keeps the single-mode policy", () => {
-    const settings: AppearanceSettings = {
-      ...RANDOM,
-      mode: "light",
-      singleModePolicy: "exclude"
-    };
-    const shown = shuffleRun(40, {
-      current: id("festival"),
-      settings,
-      discovered: [cinemaB],
-      enabled: FIXTURE_ENABLED,
-      catalog: FIXTURE
-    });
-    expect(shown).not.toContain(cinemaB);
   });
 });

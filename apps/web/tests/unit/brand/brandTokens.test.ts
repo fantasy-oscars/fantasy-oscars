@@ -12,7 +12,7 @@ import {
 import { colorChannels } from "@/theme/brands/css";
 
 /**
- * Token tests: every brand (enabled or gated) in both modes defines every contract
+ * Token tests: every brand (enabled or gated), in its one mode, defines every contract
  * slot with a value of the right kind, and every text/background pair the contract
  * relies on meets its threshold. The pair table below is the single list; it follows
  * docs/design/prescriptions/02-brand-tokens.md section 3 (3.0 slot rules, 3.0b contrast
@@ -51,9 +51,9 @@ type Background = (typeof BACKGROUNDS)[number];
 
 type Resolved = Record<string, Rgb>;
 
-/** Every colour a pair can name: the brand's slots plus the shared tokens for the mode. */
-function resolve(brand: BrandDefinition, mode: Mode): Resolved {
-  const { colors } = brand.modes[mode];
+/** Every colour a pair can name: the brand's slots plus the shared tokens for its mode. */
+function resolve(brand: BrandDefinition): Resolved {
+  const { colors, mode } = brand;
   const out: Resolved = {};
   for (const slot of COLOR_SLOTS) out[slot] = rgb(colors[slot]);
   out.draftCard = draftCard(out.text!, out.page!);
@@ -194,9 +194,16 @@ const LENGTH = /^(0|-?\d*\.?\d+(px|rem|em|%|vw|vh)|clamp\(.+\)|calc\(.+\))$/;
 const SPACING = /^(normal|0|-?\d*\.?\d+(px|rem|em))$/;
 
 describe("brand tokens", () => {
-  it("covers every defined brand and both modes", () => {
+  it("covers every defined brand, each in its one mode", () => {
     expect(BRAND_DEFINITIONS).toHaveLength(7);
     expect(MODES).toEqual(["light", "dark"]);
+    for (const brand of BRAND_DEFINITIONS) expect(MODES).toContain(brand.mode);
+  });
+
+  it("keeps every exception on a brand's own mode", () => {
+    for (const e of EXCEPTIONS) {
+      expect(BRAND_DEFINITIONS.find((b) => b.id === e.brand)?.mode).toBe(e.mode);
+    }
   });
 
   it("keeps the pair table non-trivial", () => {
@@ -205,9 +212,11 @@ describe("brand tokens", () => {
   });
 
   describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))("%s", (_id, brand) => {
-    describe.each(MODES)("%s", (mode) => {
+    describe(brand.mode, () => {
+      const { mode } = brand;
+
       it("defines every colour slot as a parseable colour", () => {
-        const { colors } = brand.modes[mode];
+        const { colors } = brand;
         for (const slot of COLOR_SLOTS) {
           expect(colors[slot], slot).toEqual(expect.any(String));
           expect(() => colorChannels(colors[slot]), slot).not.toThrow();
@@ -216,12 +225,12 @@ describe("brand tokens", () => {
 
       it("defines every shadow slot", () => {
         for (const slot of SHADOW_SLOTS) {
-          expect(brand.modes[mode].shadows[slot].trim(), slot).not.toBe("");
+          expect(brand.shadows[slot].trim(), slot).not.toBe("");
         }
       });
 
       it("meets the threshold of every text/background pair", () => {
-        const colors = resolve(brand, mode);
+        const colors = resolve(brand);
         const failures: string[] = [];
         const stale: string[] = [];
         for (const pair of PAIRS) {

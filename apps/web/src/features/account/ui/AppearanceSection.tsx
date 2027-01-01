@@ -8,7 +8,7 @@ import {
   Text,
   Title
 } from "@ui";
-import type { ModePreference, SingleModePolicy } from "@fantasy-oscars/shared/appearance";
+import type { PoolFilter } from "@fantasy-oscars/shared/appearance";
 import type { BrandId } from "@fantasy-oscars/shared/brands";
 import { StandardCard } from "@/primitives";
 import { FormStatus } from "@/shared/forms";
@@ -28,11 +28,10 @@ export function AppearanceSection(props: {
   onRetry: () => void;
   /** Stack the segments (a phone width). */
   vertical: boolean;
-  onModeChange: (mode: ModePreference) => void;
+  onFilterChange: (filter: PoolFilter) => void;
   onSelectionChange: (selection: AppearanceSelection) => void;
   onFixedChange: (brand: BrandId) => void;
   onRandomChange: (values: string[]) => void;
-  onPolicyChange: (policy: SingleModePolicy) => void;
   /** Specimen only: hold the Random list open, in the page flow. */
   listOpen?: boolean;
   /** Element id of the card; the specimen renders several, so each needs its own. */
@@ -93,16 +92,17 @@ export function AppearanceSection(props: {
               fullWidth
               orientation={orientation}
               aria-labelledby={`${id}-mode-label`}
-              aria-describedby={`${id}-mode-helper`}
-              data={view.mode.options}
-              value={view.mode.value}
-              onChange={(value) => props.onModeChange(value as ModePreference)}
+              aria-describedby={view.filter.helper ? `${id}-mode-helper` : undefined}
+              data={view.filter.options}
+              value={view.filter.value}
+              onChange={(value) => props.onFilterChange(value as PoolFilter)}
             />
           </Stack>
-          <Text id={`${id}-mode-helper`} variant="meta">
-            {view.mode.helper}
-          </Text>
-          {view.mode.note ? <Text variant="meta">{view.mode.note}</Text> : null}
+          {view.filter.helper ? (
+            <Text id={`${id}-mode-helper`} variant="meta">
+              {view.filter.helper}
+            </Text>
+          ) : null}
         </Stack>
 
         <Stack gap="var(--fo-space-xs)">
@@ -164,28 +164,6 @@ export function AppearanceSection(props: {
               </Text>
             ) : null}
           </Box>
-        ) : null}
-
-        {view.conflict ? (
-          <Stack gap="var(--fo-space-xs)">
-            <Stack gap="var(--fo-space-0)">
-              <Text id={`${id}-policy-label`} className="account-controlLabel">
-                Themes with one mode
-              </Text>
-              <SegmentedControl
-                fullWidth
-                orientation={orientation}
-                aria-labelledby={`${id}-policy-label`}
-                aria-describedby={`${id}-policy-helper`}
-                data={view.conflict.options}
-                value={view.conflict.value}
-                onChange={(value) => props.onPolicyChange(value as SingleModePolicy)}
-              />
-            </Stack>
-            <Text id={`${id}-policy-helper`} variant="meta">
-              {view.conflict.helper}
-            </Text>
-          </Stack>
         ) : null}
       </Stack>
     </StandardCard>

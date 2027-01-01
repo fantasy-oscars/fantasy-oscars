@@ -420,13 +420,20 @@ describe("pre-paint script (all brands enabled)", () => {
     expect(
       runScript(code, NOW, {
         ...base,
-        "fo:test-appearance": JSON.stringify({ brand: "festival", mode: "dark" })
+        "fo:test-appearance": JSON.stringify({ brand: "red-carpet", mode: "dark" })
       })
-    ).toMatchObject({ brand: "festival", scheme: "dark" });
+    ).toMatchObject({ brand: "red-carpet", scheme: "dark" });
+    // Festival has only its light mode, so a dark request paints light.
     expect(
       runScript(code, NOW, {
         ...base,
-        "fo:test-appearance": JSON.stringify({ brand: "festival", mode: "theme" })
+        "fo:test-appearance": JSON.stringify({ brand: "festival", mode: "dark" })
+      })
+    ).toMatchObject({ brand: "festival", scheme: "light" });
+    expect(
+      runScript(code, NOW, {
+        ...base,
+        "fo:test-appearance": JSON.stringify({ brand: "festival", mode: "either" })
       })
     ).toMatchObject({ brand: "festival", scheme: "light" });
     for (const bad of ['{"brand":"gold","mode":"dark"}', '{"brand":"noir"}', "nope"]) {

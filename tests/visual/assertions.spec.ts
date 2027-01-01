@@ -4,8 +4,8 @@ import { test, expect, type Page } from "@playwright/test";
 import {
   MODES,
   SPECIMEN_SCREEN,
-  SWEEP_BRAND,
   VIEWPORTS,
+  sweepBrand,
   type ViewportName
 } from "./matrix";
 import { ALLOWLIST, CONTRAST_EXCEPTIONS, entryMatches } from "./assertions/allowlist";
@@ -119,7 +119,7 @@ for (const { viewport: viewportName, part, parts, screens } of sweepCells()) {
       test.setTimeout(300_000);
       const seed = readSeed();
       const blocked = await installNetworkGuards(context);
-      await selectAppearance(context, SWEEP_BRAND.slug, MODES[0]);
+      await selectAppearance(context, sweepBrand(MODES[0]).slug, MODES[0]);
 
       let page = firstPage;
       let inFlight = trackInFlight(page);
@@ -153,7 +153,8 @@ for (const { viewport: viewportName, part, parts, screens } of sweepCells()) {
                 const recorded =
                   viewportName === "desktop" || screen.id === SPECIMEN_SCREEN.id
                     ? await recordPairs(page, label, draftRoom, MODES, (mode) =>
-                        repaintInMode(page, SWEEP_BRAND.slug, mode, inFlight)
+                        // Each scheme is painted over a page whose brand has that mode.
+                        repaintInMode(page, sweepBrand(mode).slug, mode, inFlight)
                       )
                     : { pairs: [], unchecked: [], problems: [] };
                 const ms = { load: t1 - t0, layout: t2 - t1, record: Date.now() - t2 };
@@ -324,7 +325,7 @@ async function resolverMismatches(page: Page, theme: Theme): Promise<string[]> {
     probe.remove();
     return out;
   }, COLOR_TOKENS);
-  const decls = themeDeclarations(theme.definition, theme.mode);
+  const decls = themeDeclarations(theme.definition);
   let compared = 0;
   const out = COLOR_TOKENS.flatMap((token, i) => {
     const rule = resolveColor(`var(${token})`, decls);

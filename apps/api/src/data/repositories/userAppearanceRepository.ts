@@ -9,14 +9,13 @@ import { query, type DbClient } from "../db.js";
 
 /** Column list for the stored appearance, for use in an `app_user` select. */
 export const APPEARANCE_COLUMNS = `mode_preference, random_excluded_brands, undiscovered_enabled,
-  single_mode_policy, discovered_brands, daily_draw`;
+  discovered_brands, daily_draw`;
 
 /** The stored appearance columns of one `app_user` row. */
 export type AppearanceRow = {
-  mode_preference: string | null;
+  mode_preference: string;
   random_excluded_brands: string[];
   undiscovered_enabled: boolean;
-  single_mode_policy: string;
   discovered_brands: string[];
   daily_draw: unknown;
 };
@@ -24,10 +23,9 @@ export type AppearanceRow = {
 /** The `appearance` object of /auth/me, login and the preferences PATCH. Values are returned as stored. */
 export function toStoredAppearance(row: AppearanceRow): AppearanceRow {
   return {
-    mode_preference: row.mode_preference ?? null,
+    mode_preference: row.mode_preference ?? "either",
     random_excluded_brands: row.random_excluded_brands ?? [],
     undiscovered_enabled: row.undiscovered_enabled ?? true,
-    single_mode_policy: row.single_mode_policy ?? "own",
     discovered_brands: row.discovered_brands ?? [],
     daily_draw: row.daily_draw ?? null
   };
@@ -65,9 +63,6 @@ export async function updateUserPreferences(
   }
   if (body.undiscovered_enabled !== undefined) {
     bind("undiscovered_enabled", body.undiscovered_enabled);
-  }
-  if (body.single_mode_policy !== undefined) {
-    bind("single_mode_policy", body.single_mode_policy);
   }
   if (body.add_discovered_brands !== undefined) {
     params.push(body.add_discovered_brands);

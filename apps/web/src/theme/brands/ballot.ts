@@ -1,26 +1,8 @@
-import type { BrandDefinition, ColorSlots, ShadowSlots } from "./contract";
+import type { BrandDefinition, ColorSlots, RoleSlots, ShadowSlots } from "./contract";
 import { BODONI, INSTRUMENT, PLEX } from "./stacks";
 
 // A printed ballot: cream paper, ink rules and teal links, square corners. Values
 // follow docs/design/prescriptions/02-brand-tokens.md (3.7).
-const dark: ColorSlots = {
-  page: "#14120f",
-  surface: "#1c1a16",
-  raised: "#1c1a16",
-  sunken: "#24211c",
-  text: "#ede6d6",
-  muted: "#a39a88",
-  faint: "#4a4741",
-  rule: "#3a352d",
-  ruleStrong: "#716d65",
-  primary: "#ede6d6",
-  onPrimary: "#14120f",
-  accent: "#3fc1be",
-  link: "#3fc1be",
-  linkHover: "#7fd9d6",
-  focusRing: "#ede6d6"
-};
-
 const light: ColorSlots = {
   page: "#f5f1e8",
   surface: "#fbf9f4",
@@ -46,19 +28,20 @@ const lightShadows: ShadowSlots = {
   hero: "0 0 0 0 transparent"
 };
 
-const darkShadows: ShadowSlots = {
-  card: "0 0 0 1px #ede6d6",
-  raised: "0 0 0 2px #ede6d6",
-  overlay: "0 0 0 1px #ede6d6",
-  hero: "0 0 0 0 transparent"
+// An open hero (no panel); the inverted icon is a cream glyph on warm black.
+const roles: RoleSlots = {
+  heroPanel: null,
+  invertedIconPage: "#14120f",
+  invertedIconText: "#ede6d6",
+  neutralFocusRing: "#1c1a16"
 };
 
 export const ballot: BrandDefinition = {
   id: "ballot",
-  modes: {
-    light: { colors: light, shadows: lightShadows },
-    dark: { colors: dark, shadows: darkShadows }
-  },
+  mode: "light",
+  colors: light,
+  shadows: lightShadows,
+  roles,
   type: {
     displayFont: BODONI,
     bodyFont: INSTRUMENT,

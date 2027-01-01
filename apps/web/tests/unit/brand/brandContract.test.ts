@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { BRAND_IDS, isBrandId } from "@fantasy-oscars/shared/brands";
+import { BRAND_CATALOG, BRAND_IDS, isBrandId } from "@fantasy-oscars/shared/brands";
 import {
   ACCENT_STYLES,
   ASIDE_HEADINGS,
@@ -50,22 +50,27 @@ import {
   shadowRingColor
 } from "@/theme/brands/css";
 import {
+  ROOM_PROPERTIES,
   ROOM_TAB_MAX_EDGE_PX,
-  ROOM_COMMON_PROPERTIES,
-  ROOM_MODE_PROPERTIES,
+  brandBlockSelector,
+  brandDeclared,
   roomCssViolations,
   roomTabLowestEdge,
   roomViolations,
   tabEdgeViolations
 } from "./roomChecks";
-import { stressBrand } from "../../../../../tests/visual/fixtures/stressBrand";
+import {
+  stressBrand,
+  stressBrandDark
+} from "../../../../../tests/visual/fixtures/stressBrand";
 
 const SRC = path.resolve(__dirname, "../../../src");
 
 describe("brand contract (types)", () => {
-  it("requires every colour slot and both modes at the type level", () => {
+  it("requires every colour slot and one mode at the type level", () => {
     expectTypeOf<keyof ColorSlots>().toEqualTypeOf<ColorSlot>();
-    expectTypeOf<keyof BrandDefinition["modes"]>().toEqualTypeOf<Mode>();
+    expectTypeOf<BrandDefinition["mode"]>().toEqualTypeOf<Mode>();
+    expectTypeOf<BrandDefinition["colors"]>().toEqualTypeOf<ColorSlots>();
   });
 });
 
@@ -110,8 +115,15 @@ describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
       expect(home.heroFit).toBeLessThanOrEqual(HERO_FIT_RANGE.max);
     });
 
-    it.each(MODES)("fills every colour and shadow slot in %s mode", (mode) => {
-      const { colors, shadows } = brand.modes[mode];
+    it("has one mode, the primary mode of its catalog entry", () => {
+      const entry = BRAND_CATALOG.find((e) => e.id === brand.id)!;
+      expect(entry.modes.map((m) => m.base)).toEqual([brand.mode]);
+      expect(MODES).toContain(brand.mode);
+      expect(brand).not.toHaveProperty("modes");
+    });
+
+    it("fills every colour and shadow slot", () => {
+      const { colors, shadows } = brand;
       expect(Object.keys(colors).sort()).toEqual([...COLOR_SLOTS].sort());
       for (const slot of COLOR_SLOTS) {
         expect(() => colorChannels(colors[slot])).not.toThrow();
@@ -120,6 +132,40 @@ describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
       for (const slot of SHADOW_SLOTS) {
         expect(shadows[slot].trim()).not.toBe("");
       }
+    });
+
+    it("fills the role slots, with hero panel colours exactly for a panel hero", () => {
+      const { roles } = brand;
+      expect(Object.keys(roles).sort()).toEqual(
+        ["heroPanel", "invertedIconPage", "invertedIconText", "neutralFocusRing"].sort()
+      );
+      for (const value of [
+        roles.invertedIconPage,
+        roles.invertedIconText,
+        roles.neutralFocusRing
+      ]) {
+        expect(() => colorChannels(value)).not.toThrow();
+      }
+      if (brand.home.heroSurface === "open") {
+        expect(roles.heroPanel).toBeNull();
+        return;
+      }
+      const hero = roles.heroPanel!;
+      expect(Object.keys(hero).sort()).toEqual(["ink", "muted", "panel", "tone"]);
+      for (const value of [hero.panel, hero.ink, hero.muted]) {
+        expect(() => colorChannels(value)).not.toThrow();
+      }
+      if (hero.tone !== null) expect(() => colorChannels(hero.tone!)).not.toThrow();
+    });
+
+    it("rings neutral focus in the page ink, as the focus rings did", () => {
+      expect(brand.roles.neutralFocusRing).toBe(brand.colors.text);
+    });
+
+    it("inverts icons to a dark ground and a light glyph that reads on it", () => {
+      const { invertedIconPage, invertedIconText } = brand.roles;
+      expect(luminance(invertedIconPage)).toBeLessThan(luminance(invertedIconText));
+      expect(contrast(invertedIconText, invertedIconPage)).toBeGreaterThanOrEqual(4.5);
     });
 
     it("fills every type, wordmark, shape and navigation slot", () => {
@@ -179,8 +225,8 @@ function contrast(a: string, b: string): number {
 describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
   "brand contrast floors %s",
   (_id, brand) => {
-    describe.each(MODES)("%s", (mode) => {
-      const { colors } = brand.modes[mode];
+    describe(brand.mode, () => {
+      const { colors } = brand;
 
       it("keeps text, muted and link readable on every background", () => {
         for (const bg of [colors.page, colors.surface, colors.raised, colors.sunken]) {
@@ -211,72 +257,56 @@ describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
 describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
   "Home hero contrast %s",
   (_id, brand) => {
-    const dark = brand.modes.dark.colors;
-    const light = brand.modes.light.colors;
+    const { colors } = brand;
 
-    it("keeps dark text and muted readable on the dark panel", () => {
-      if (brand.home.heroSurface !== "darkPanel") return;
-      expect(contrast(dark.text, dark.surface)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(dark.muted, dark.surface)).toBeGreaterThanOrEqual(4.5);
+    it("keeps the hero ink and muted ink readable on the panel", () => {
+      if (brand.home.heroSurface === "open") return;
+      const hero = heroInks(brand);
+      expect(contrast(hero.fg, hero.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(hero.muted, hero.bg)).toBeGreaterThanOrEqual(4.5);
     });
 
     it("keeps the pressed Home call-to-action label readable on its fill", () => {
       if (brand.home.ctaSurface !== "primary") return;
-      for (const colors of [dark, light]) {
-        // Mirrors --brand-home-cta-button-active: on-primary 80% over primary, label in primary.
-        expect(
-          contrast(colors.primary, mix(colors.onPrimary, colors.primary, 0.8))
-        ).toBeGreaterThanOrEqual(4.5);
-      }
+      // Mirrors --brand-home-cta-button-active: on-primary 80% over primary, label in primary.
+      expect(
+        contrast(colors.primary, mix(colors.onPrimary, colors.primary, 0.8))
+      ).toBeGreaterThanOrEqual(4.5);
     });
 
     it("keeps the hero wordmark's tone colour at 3:1 on a panel, or drops it", () => {
       if (brand.home.heroSurface === "open") return;
-      const panel = brand.home.heroSurface === "darkPanel" ? dark.surface : light.accent;
-      const tone = heroToneColor(brand);
-      if (tone === "inherit") {
-        for (const mode of MODES) {
-          const value =
-            brand.wordmark.toneColor === "gold"
-              ? sharedByMode[mode]["--fo-win-gold-text"]
-              : brand.modes[mode].colors[brand.wordmark.toneColor];
-          expect(contrast(value, panel)).toBeLessThan(HERO_TONE_MIN_CONTRAST);
-        }
+      const { panel, tone } = brand.roles.heroPanel!;
+      if (tone === null) {
+        expect(heroToneColor(brand)).toBe("inherit");
+        // Not even the page's own value of the tone reads on the panel.
+        const value =
+          brand.wordmark.toneColor === "gold"
+            ? sharedByMode[brand.mode]["--fo-win-gold-text"]
+            : colors[brand.wordmark.toneColor];
+        expect(contrast(value, panel)).toBeLessThan(HERO_TONE_MIN_CONTRAST);
         return;
       }
-      const match = /^var\(--brand-(light|dark)-([\w-]+)\)$/.exec(tone);
-      const value = match
-        ? brand.modes[match[1] as Mode].colors[brand.wordmark.toneColor as ColorSlot]
-        : tone;
-      expect(contrast(value, panel)).toBeGreaterThanOrEqual(HERO_TONE_MIN_CONTRAST);
-    });
-
-    it("keeps light page and its 0.9 mix readable on the accent panel", () => {
-      if (brand.home.heroSurface !== "accentPanel") return;
-      expect(contrast(light.page, light.accent)).toBeGreaterThanOrEqual(4.5);
-      expect(
-        contrast(mix(light.page, light.accent, 0.9), light.accent)
-      ).toBeGreaterThanOrEqual(4.5);
+      expect(heroToneColor(brand)).toBe("var(--brand-hero-tone)");
+      expect(contrast(tone, panel)).toBeGreaterThanOrEqual(HERO_TONE_MIN_CONTRAST);
     });
   }
 );
 
-/** The hero's painted fill, foreground and muted ink in `mode`, as `--brand-home-hero-*` resolve. */
-function heroInks(brand: BrandDefinition, mode: Mode) {
-  const { dark, light } = brand.modes;
-  const page = brand.modes[mode].colors;
-  switch (brand.home.heroSurface) {
-    case "darkPanel":
-      return { bg: dark.colors.surface, fg: dark.colors.text, muted: dark.colors.muted };
-    case "accentPanel":
-      return {
-        bg: light.colors.accent,
-        fg: light.colors.page,
-        muted: mix(light.colors.page, light.colors.accent, 0.9)
-      };
-    case "open":
-      return { bg: page.page, fg: page.text, muted: page.muted };
+/** Opaque colour of `rgba(r, g, b, a)` over `bg`; other values pass through. */
+function flatten(value: string, bg: string): string {
+  const alpha = /^rgba\([^)]*,\s*([\d.]+)\s*\)$/.exec(value);
+  return alpha ? mix(value, bg, Number(alpha[1])) : value;
+}
+
+/** The hero's painted fill, foreground and muted ink, as `--brand-home-hero-*` resolve. */
+function heroInks(brand: BrandDefinition) {
+  const { colors } = brand;
+  const hero = brand.roles.heroPanel;
+  if (brand.home.heroSurface === "open" || !hero) {
+    return { bg: colors.page, fg: colors.text, muted: colors.muted };
   }
+  return { bg: hero.panel, fg: hero.ink, muted: flatten(hero.muted, hero.panel) };
 }
 
 /** The band edge is a hairline, not a boundary that must be seen: it only has to read as a line. */
@@ -287,13 +317,13 @@ describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
   (_id, brand) => {
     const { home } = brand;
 
-    describe.each(MODES)("%s", (mode) => {
-      const { colors } = brand.modes[mode];
-      const hero = heroInks(brand, mode);
+    describe(brand.mode, () => {
+      const { colors, mode } = brand;
+      const hero = heroInks(brand);
 
       it("draws the band edge as a line apart from both the band and the page", () => {
         if (home.placement !== "band") return;
-        const edge = bandEdgeColor(brand, mode);
+        const edge = bandEdgeColor(brand);
         expect(contrast(edge, hero.bg)).toBeGreaterThanOrEqual(BAND_EDGE_MIN_CONTRAST);
         expect(contrast(edge, colors.page)).toBeGreaterThanOrEqual(
           BAND_EDGE_MIN_CONTRAST
@@ -523,6 +553,11 @@ const DERIVED: Record<string, Record<string, string>> = {
 
 describe("generated brand CSS", () => {
   const css = generateBrandCss(BRAND_DEFINITIONS, DEFAULT_BRAND);
+  const declared = (id: string) =>
+    brandDeclared(
+      css,
+      BRAND_DEFINITIONS.find((b) => b.id === id)!
+    );
 
   // Vitest's snapshot client is not available in this setup, so the stored copy is
   // compared by hand. Refresh it with UPDATE_BRAND_CSS=1 after an intended change.
@@ -536,32 +571,25 @@ describe("generated brand CSS", () => {
     "derives the chrome properties for %s as the prescription table says",
     (id) => {
       const expected = DERIVED[id]!;
-      const common = css
-        .split("\n\n")
-        .find((b) => b.startsWith(`:root[data-brand="${id}"] {`))!;
-      const declared = Object.fromEntries(
-        [...common.matchAll(/^ {2}(--[\w-]+): (.+);$/gm)].map((m) => [m[1], m[2]])
-      );
+      const values = declared(id);
       for (const [name, value] of Object.entries(expected)) {
-        expect(declared[name], name).toBe(value);
+        expect(values[name], name).toBe(value);
       }
       expect(Object.keys(expected)).toHaveLength(14);
     }
   );
 
   it("derives the Home properties from the Home slots", () => {
-    const declared = (id: string) => {
-      const common = css
-        .split("\n\n")
-        .find((b) => b.startsWith(`:root[data-brand="${id}"] {`))!;
-      return Object.fromEntries(
-        [...common.matchAll(/^ {2}(--[\w-]+): (.+);$/gm)].map((m) => [m[1], m[2]])
-      );
-    };
     const gold = declared("refined-gold");
     expect(gold["--brand-home-areas"]).toBe('"hero aside" "updates aside"');
-    expect(gold["--brand-home-hero-bg"]).toBe("var(--brand-dark-surface)");
-    expect(gold["--brand-home-hero-fg"]).toBe("var(--brand-dark-text)");
+    expect(gold["--brand-home-hero-bg"]).toBe("var(--brand-hero-panel)");
+    expect(gold["--brand-home-hero-fg"]).toBe("var(--brand-hero-ink)");
+    expect(gold["--brand-home-hero-fg-rgb"]).toBe("var(--brand-hero-ink-rgb)");
+    // The same colours the dark palette's surface, text and muted painted before.
+    expect(gold["--brand-hero-panel"]).toBe("#26231f");
+    expect(gold["--brand-hero-ink"]).toBe("#f3eee3");
+    expect(gold["--brand-hero-ink-rgb"]).toBe("243, 238, 227");
+    expect(gold["--brand-hero-muted"]).toBe("#a89f8e");
     expect(gold["--brand-home-hero-radius"]).toBe("var(--brand-radius-lg)");
     expect(gold["--brand-home-hero-max"]).toBe("44px");
     expect(gold["--brand-home-hero-fit"]).toBe("12.5");
@@ -574,36 +602,41 @@ describe("generated brand CSS", () => {
     expect(declared("noir")["--brand-home-hero-rule"]).toBe(
       "2px solid var(--brand-text)"
     );
-    expect(declared("red-carpet")["--brand-home-hero-muted"]).toBe(
-      "rgba(var(--brand-light-page-rgb), 0.9)"
-    );
+    const redCarpet = declared("red-carpet");
+    expect(redCarpet["--brand-home-hero-muted"]).toBe("var(--brand-hero-muted)");
+    // The light palette's accent and page, as the accent panel painted them before.
+    expect(redCarpet["--brand-hero-panel"]).toBe("#6e1a26");
+    expect(redCarpet["--brand-hero-ink"]).toBe("#f7f0ea");
+    expect(redCarpet["--brand-hero-muted"]).toBe("rgba(247, 240, 234, 0.9)");
+    // An open hero sits on the page: its hero slots are the page's own.
+    expect(ballot["--brand-hero-panel"]).toBe("#f5f1e8");
+    expect(ballot["--brand-hero-ink"]).toBe("#1c1a16");
+    expect(ballot["--brand-hero-muted"]).toBe("#5c554a");
     expect(gold).not.toHaveProperty("--brand-home-layout");
   });
 
   it("gives the hero wordmark a tone colour that reads on the hero surface", () => {
-    const declared = (id: string) => {
-      const common = css
-        .split("\n\n")
-        .find((b) => b.startsWith(`:root[data-brand="${id}"] {`))!;
-      return Object.fromEntries(
-        [...common.matchAll(/^ {2}(--[\w-]+): (.+);$/gm)].map((m) => [m[1], m[2]])
-      );
-    };
-    // [tone colour, stop colour] per brand.
-    const expected: Record<string, [string, string]> = {
-      "refined-gold": ["var(--brand-dark-accent)", "var(--brand-dark-accent)"],
-      noir: ["var(--fo-win-gold-text)", "var(--fo-win-gold-text)"],
-      "red-carpet": ["#e2c25a", "#e2c25a"],
-      ballot: ["inherit", "var(--brand-accent)"],
-      festival: ["inherit", "#e2c25a"],
+    // [tone colour, stop colour, --brand-hero-tone] per brand. Without a tone
+    // the slot is declared as the hero ink, so every brand declares it.
+    const tone = "var(--brand-hero-tone)";
+    const expected: Record<string, [string, string, string]> = {
+      "refined-gold": [tone, tone, "#e2c25a"],
+      noir: ["var(--fo-win-gold-text)", "var(--fo-win-gold-text)", "#f2f2f2"],
+      "red-carpet": ["#e2c25a", tone, "#e2c25a"],
+      ballot: ["inherit", "var(--brand-accent)", "#1c1a16"],
+      festival: ["inherit", tone, "#e2c25a"],
       // heroTone.color "accent": the second word is gold on the teal panel.
-      technicolor: ["#e2c25a", "inherit"],
-      lightbox: ["inherit", "var(--brand-dark-accent)"]
+      technicolor: ["#e2c25a", "inherit", "#fff6e5"],
+      lightbox: ["inherit", tone, "#f0566a"]
     };
     for (const brand of BRAND_DEFINITIONS) {
       const values = declared(brand.id);
       expect(
-        [values["--brand-home-hero-tone-color"], values["--brand-home-hero-stop-color"]],
+        [
+          values["--brand-home-hero-tone-color"],
+          values["--brand-home-hero-stop-color"],
+          values["--brand-hero-tone"]
+        ],
         brand.id
       ).toEqual(expected[brand.id]);
     }
@@ -622,55 +655,36 @@ describe("generated brand CSS", () => {
         asideHeading: "eyebrow"
       }
     };
-    const blocks = generateBrandCss([signed], DEFAULT_BRAND).split("\n\n");
-    const declared = (selector: string) =>
-      Object.fromEntries(
-        [
-          ...blocks
-            .find((b) => b.startsWith(`${selector} {`))!
-            .matchAll(/^ {2}(--[\w-]+): (.+);$/gm)
-        ].map((m) => [m[1], m[2]])
-      );
-    const scope = ':root[data-brand="red-carpet"]';
-    const common = declared(scope);
-    expect(common["--brand-home-areas"]).toBe('"hero hero" "updates aside"');
-    expect(common["--brand-home-hero-band"]).toBe("1");
-    expect(common["--brand-home-hero-band-fill"]).toContain(
+    const values = brandDeclared(generateBrandCss([signed], DEFAULT_BRAND), signed);
+    expect(values["--brand-home-areas"]).toBe('"hero hero" "updates aside"');
+    expect(values["--brand-home-hero-band"]).toBe("1");
+    expect(values["--brand-home-hero-band-fill"]).toContain(
       "var(--brand-home-band-edge)"
     );
-    expect(common["--brand-home-hero-radius"]).toBe("0");
-    expect(common["--brand-home-hero-shadow"]).toBe("0 0 0 0 transparent");
-    expect(common["--brand-home-cta-hero-display"]).toBe("contents");
-    expect(common["--brand-home-cta-aside-display"]).toBe("none");
-    expect(common["--brand-home-cta-hero-edge"]).toBe(common["--brand-home-hero-muted"]);
-    expect(common["--brand-home-update-rule"]).toBe("1px solid var(--fo-win-gold-text)");
-    expect(common["--brand-home-update-ruled"]).toBe("1");
-    expect(common["--brand-home-hero-tone-color"]).toBe("#e2c25a");
-    expect(common["--brand-home-hero-tone-style"]).toBe("italic");
-    expect(common["--brand-home-aside-heading-case"]).toBe("uppercase");
-    expect(common["--brand-home-aside-heading-font"]).toBe("var(--brand-font-label)");
-    expect(common["--brand-home-aside-heading-size"]).toBe("var(--fo-font-size-xs)");
-    // Velvet is unreadable on the dark page and readable on the light one.
-    expect(declared(`${scope}:not([data-mantine-color-scheme="light"])`)).toMatchObject({
-      "--brand-home-band-edge": "#8e2a3a",
-      "--brand-home-aside-heading-color": "var(--brand-muted)"
-    });
-    expect(declared(`${scope}[data-mantine-color-scheme="light"]`)).toMatchObject({
-      "--brand-home-band-edge": "#8e2a3a",
-      "--brand-home-aside-heading-color": "var(--brand-accent)"
-    });
+    expect(values["--brand-home-hero-radius"]).toBe("0");
+    expect(values["--brand-home-hero-shadow"]).toBe("0 0 0 0 transparent");
+    expect(values["--brand-home-cta-hero-display"]).toBe("contents");
+    expect(values["--brand-home-cta-aside-display"]).toBe("none");
+    expect(values["--brand-home-cta-hero-edge"]).toBe(values["--brand-home-hero-muted"]);
+    expect(values["--brand-home-update-rule"]).toBe("1px solid var(--fo-win-gold-text)");
+    expect(values["--brand-home-update-ruled"]).toBe("1");
+    expect(values["--brand-home-hero-tone-color"]).toBe("#e2c25a");
+    expect(values["--brand-home-hero-tone-style"]).toBe("italic");
+    expect(values["--brand-home-aside-heading-case"]).toBe("uppercase");
+    expect(values["--brand-home-aside-heading-font"]).toBe("var(--brand-font-label)");
+    expect(values["--brand-home-aside-heading-size"]).toBe("var(--fo-font-size-xs)");
+    expect(values["--brand-home-band-edge"]).toBe("#8e2a3a");
+    // Velvet is unreadable on the dark page, so the eyebrow takes muted.
+    expect(values["--brand-home-aside-heading-color"]).toBe("var(--brand-muted)");
+  });
+
+  it("takes accent for the eyebrow where it reads on the page", () => {
+    expect(declared("refined-gold")["--brand-home-aside-heading-color"]).toBe(
+      "var(--brand-accent)"
+    );
   });
 
   it("keeps every brand's current Home rendering under the neutral new slots", () => {
-    const declared = (id: string) =>
-      Object.fromEntries(
-        [
-          ...css
-            .split("\n\n")
-            .find((b) => b.startsWith(`:root[data-brand="${id}"] {`))!
-            .matchAll(/^ {2}(--[\w-]+): (.+);$/gm)
-        ].map((m) => [m[1], m[2]])
-      );
     for (const brand of BRAND_DEFINITIONS) {
       if (brand.home.placement === "band") continue;
       const values = declared(brand.id);
@@ -691,25 +705,35 @@ describe("generated brand CSS", () => {
     expect(shadowRingColor("0 0 0 0 transparent")).toBeNull();
     expect(shadowRingColor("0 8px 20px rgba(0, 0, 0, 0.35)")).toBeNull();
     const gold = BRAND_DEFINITIONS.find((b) => b.id === "refined-gold")!;
-    expect(bandEdgeColor(gold, "light")).toBe(gold.modes.light.colors.ruleStrong);
-    expect(bandEdgeColor(gold, "dark")).toBe("#6b5a2a");
+    expect(bandEdgeColor(gold)).toBe(gold.colors.ruleStrong);
+    const redCarpet = BRAND_DEFINITIONS.find((b) => b.id === "red-carpet")!;
+    expect(bandEdgeColor(redCarpet)).toBe("#8e2a3a");
   });
 
   it("resolves the hero accent ink to a gold that reads on the panel, or null", () => {
     const byId = (id: string) => BRAND_DEFINITIONS.find((b) => b.id === id)!;
     expect(heroAccentColor(byId("ballot"))).toBe("var(--fo-win-gold-text)");
     expect(heroAccentColor(byId("red-carpet"))).toBe("#e2c25a");
+    const redCarpet = byId("red-carpet");
     const unreadable: BrandDefinition = {
-      ...byId("red-carpet"),
-      modes: {
-        ...byId("red-carpet").modes,
-        light: {
-          ...byId("red-carpet").modes.light,
-          colors: { ...byId("red-carpet").modes.light.colors, accent: "#c9a640" }
-        }
+      ...redCarpet,
+      roles: {
+        ...redCarpet.roles,
+        heroPanel: { ...redCarpet.roles.heroPanel!, panel: "#c9a640" }
       }
     };
     expect(heroAccentColor(unreadable)).toBeNull();
+  });
+
+  it("throws when a panel hero has no hero panel colours", () => {
+    const gold = DEFAULT_BRAND;
+    const broken: BrandDefinition = {
+      ...gold,
+      roles: { ...gold.roles, heroPanel: null }
+    };
+    expect(() => generateBrandCss([broken], gold)).toThrow(
+      /refined-gold.*darkPanel.*roles\.heroPanel/
+    );
   });
 
   it("is deterministic", () => {
@@ -717,44 +741,59 @@ describe("generated brand CSS", () => {
     expect(generateBrandCss([...BRAND_DEFINITIONS], DEFAULT_BRAND)).toBe(css);
   });
 
-  it("scopes each brand and mirrors the default brand on :root", () => {
-    for (const brand of BRAND_DEFINITIONS) {
-      expect(css).toContain(`:root[data-brand="${brand.id}"] {`);
-      expect(css).toContain(
-        `:root[data-brand="${brand.id}"][data-mantine-color-scheme="light"] {`
-      );
-    }
-    const blocks = (selectorPrefix: string) =>
-      css
-        .split("\n\n")
-        .filter((b) => b.startsWith(selectorPrefix))
-        // Compare brand slots only; shared --fo-* tokens live in the unscoped blocks.
-        .map((b) =>
-          b
-            .slice(b.indexOf("{"))
-            .split("\n")
-            .filter((line) => !line.trim().startsWith("--fo-"))
-            .join("\n")
-            .trim()
-        );
-    const unscoped = blocks(":root:not(");
-    const scoped = blocks(`:root[data-brand="${DEFAULT_BRAND.id}"]:not(`);
-    expect(unscoped).toHaveLength(1);
-    expect(unscoped).toEqual(scoped);
-    const light = blocks(':root[data-mantine-color-scheme="light"]');
-    expect(light).toEqual(
-      blocks(`:root[data-brand="${DEFAULT_BRAND.id}"][data-mantine-color-scheme="light"]`)
+  it("emits one block per brand, under its own colour scheme only", () => {
+    const headers = css.split("\n\n").map((b) => b.slice(0, b.indexOf(" {")));
+    expect(headers.filter((h) => h.includes("[data-brand"))).toEqual(
+      BRAND_DEFINITIONS.map(brandBlockSelector)
     );
   });
 
-  it("defines every slot for every mode, with rgb channels for colours", () => {
-    for (const mode of MODES) {
-      const { colors } = DEFAULT_BRAND.modes[mode];
+  it("mirrors the default brand on the unscoped :root", () => {
+    const brandLines = (block: string) =>
+      block
+        .split("\n")
+        .filter((line) => line.trim().startsWith("--brand-"))
+        .sort();
+    const all = css.split("\n\n");
+    const root = all.find((b) => b.startsWith(":root {"))!;
+    const scoped = all.find((b) =>
+      b.startsWith(`${brandBlockSelector(DEFAULT_BRAND)} {`)
+    )!;
+    expect(brandLines(root)).toEqual(brandLines(scoped));
+    // The only other unscoped block carries the shared colours of the other scheme.
+    const other = all.filter((b) => b.startsWith(":root:not(") || b.startsWith(":root["));
+    const unscopedOther = other.filter((b) => !b.startsWith(":root[data-brand"));
+    expect(unscopedOther).toHaveLength(1);
+    expect(brandLines(unscopedOther[0]!)).toEqual([]);
+  });
+
+  it("defines every slot under the active names, with rgb channels for colours", () => {
+    for (const brand of BRAND_DEFINITIONS) {
+      const values = declared(brand.id);
       for (const slot of COLOR_SLOTS) {
-        const name = `--brand-${mode}-${kebab(slot)}`;
-        expect(css).toContain(`  ${name}: ${colors[slot]};`);
-        expect(css).toContain(`  ${name}-rgb: ${colorChannels(colors[slot])};`);
+        const name = `--brand-${kebab(slot)}`;
+        const value = brand.colors[slot];
+        expect(values[name], name).toBe(value);
+        expect(values[`${name}-rgb`], name).toBe(colorChannels(value));
       }
+      for (const slot of SHADOW_SLOTS) {
+        expect(values[`--brand-shadow-${slot}`], slot).toBe(brand.shadows[slot]);
+      }
+    }
+  });
+
+  it("names no property after a mode", () => {
+    expect(css).not.toMatch(/--brand-(dark|light)-/);
+  });
+
+  it("emits the role slots under their role names", () => {
+    for (const brand of BRAND_DEFINITIONS) {
+      const { roles } = brand;
+      expect(declared(brand.id)).toMatchObject({
+        "--brand-inverted-icon-page": roles.invertedIconPage,
+        "--brand-inverted-icon-text": roles.invertedIconText,
+        "--brand-neutral-focus-ring-rgb": colorChannels(roles.neutralFocusRing)
+      });
     }
   });
 
@@ -812,40 +851,26 @@ describe("draft room generator", () => {
   });
 
   it("picks the tab edge colours the prescription lists for technicolor and lightbox", () => {
-    const pick = (b: BrandDefinition, mode: Mode, tone: "primary" | "danger") =>
+    const pick = (b: BrandDefinition, tone: "primary" | "danger") =>
       pickTabEdge(
         b,
-        mode,
-        tone === "primary" ? b.modes[mode].colors.primary : sharedConstants["--fo-danger"]
+        tone === "primary" ? b.colors.primary : sharedConstants["--fo-danger"]
       );
-    for (const mode of MODES) {
-      expect(pick(technicolor, mode, "primary")).toBe("text");
-      expect(pick(technicolor, mode, "danger")).toBe("text");
-      expect(pick(lightbox, mode, "primary")).toBe("ruleStrong");
-      expect(pick(lightbox, mode, "danger")).toBe("text");
-    }
+    expect(pick(technicolor, "primary")).toBe("text");
+    expect(pick(technicolor, "danger")).toBe("text");
+    expect(pick(lightbox, "primary")).toBe("ruleStrong");
+    expect(pick(lightbox, "danger")).toBe("text");
   });
 
-  it("throws, naming brand, mode and tone, when no tab edge colour reaches 3:1", () => {
+  it("throws, naming brand and tone, when no tab edge colour reaches 3:1", () => {
     const flat = (c: ColorSlots): ColorSlots => ({
       ...c,
       text: c.page,
       ruleStrong: c.page,
       rule: c.page
     });
-    const broken: BrandDefinition = {
-      ...technicolor,
-      modes: {
-        ...technicolor.modes,
-        light: {
-          ...technicolor.modes.light,
-          colors: flat(technicolor.modes.light.colors)
-        }
-      }
-    };
-    expect(() => generateBrandCss([broken], broken)).toThrow(
-      /technicolor.*light.*on-primary/
-    );
+    const broken: BrandDefinition = { ...technicolor, colors: flat(technicolor.colors) };
+    expect(() => generateBrandCss([broken], broken)).toThrow(/technicolor.*on-primary/);
   });
 });
 
@@ -856,7 +881,7 @@ describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
       expect(roomViolations(brand)).toEqual([]);
     });
 
-    it("keeps the tab edge readable on every tone in both modes", () => {
+    it("keeps the tab edge readable on every tone", () => {
       expect(tabEdgeViolations(brand)).toEqual([]);
     });
 
@@ -864,11 +889,10 @@ describe.each(BRAND_DEFINITIONS.map((b) => [b.id, b] as const))(
       expect(roomTabLowestEdge(brand)).toBeLessThanOrEqual(ROOM_TAB_MAX_EDGE_PX);
     });
 
-    it("emits every derived room property in each block, and no others", () => {
+    it("emits every derived room property in its block, and no others", () => {
       const css = generateBrandCss(BRAND_DEFINITIONS, DEFAULT_BRAND);
       expect(roomCssViolations(css, brand)).toEqual([]);
-      expect(ROOM_COMMON_PROPERTIES).toHaveLength(12);
-      expect(ROOM_MODE_PROPERTIES).toHaveLength(4);
+      expect(ROOM_PROPERTIES).toHaveLength(16);
     });
   }
 );
@@ -948,20 +972,14 @@ describe("draft room checks reject broken definitions", () => {
   });
 
   it("rejects a ring tab whose on-primary edge is 1:1 with the fill", () => {
-    const colors = technicolor.modes.light.colors;
+    const { colors } = technicolor;
     const broken: BrandDefinition = {
       ...technicolor,
-      modes: {
-        ...technicolor.modes,
-        light: {
-          ...technicolor.modes.light,
-          colors: {
-            ...colors,
-            primary: colors.text,
-            rule: colors.text,
-            ruleStrong: colors.text
-          }
-        }
+      colors: {
+        ...colors,
+        primary: colors.text,
+        rule: colors.text,
+        ruleStrong: colors.text
       }
     };
     expect(tabEdgeViolations(broken)).toEqual(
@@ -972,19 +990,13 @@ describe("draft room checks reject broken definitions", () => {
   });
 
   it("rejects a rest edge that merges with the page", () => {
-    const colors = technicolor.modes.dark.colors;
+    const { colors } = technicolor;
     const broken: BrandDefinition = {
       ...technicolor,
-      modes: {
-        ...technicolor.modes,
-        dark: {
-          ...technicolor.modes.dark,
-          colors: { ...colors, text: colors.page }
-        }
-      }
+      colors: { ...colors, text: colors.page }
     };
     expect(tabEdgeViolations(broken)).toEqual(
-      expect.arrayContaining([expect.stringContaining("(dark): rest edge vs page")])
+      expect.arrayContaining([expect.stringContaining("(light): rest edge vs page")])
     );
   });
 
@@ -1012,7 +1024,7 @@ describe("draft room checks reject broken definitions", () => {
 
   it("rejects generated CSS missing or adding a room property", () => {
     const css = generateBrandCss(BRAND_DEFINITIONS, DEFAULT_BRAND);
-    const header = ':root[data-brand="refined-gold"] {';
+    const header = `${brandBlockSelector(DEFAULT_BRAND)} {`;
     const edit = (change: (block: string) => string) =>
       css
         .split("\n\n")
@@ -1022,12 +1034,12 @@ describe("draft room checks reject broken definitions", () => {
     const missing = edit((b) => b.replace(/^ {2}--brand-room-tab-lift: .*\n/m, ""));
     expect(missing).not.toBe(css);
     expect(roomCssViolations(missing, DEFAULT_BRAND)).toEqual([
-      'Brand "refined-gold" common: missing --brand-room-tab-lift'
+      'Brand "refined-gold": missing --brand-room-tab-lift'
     ]);
 
     const extra = edit((b) => b.replace(header, `${header}\n  --brand-room-extra: 1;`));
     expect(roomCssViolations(extra, DEFAULT_BRAND)).toEqual([
-      'Brand "refined-gold" common: unexpected --brand-room-extra'
+      'Brand "refined-gold": unexpected --brand-room-extra'
     ]);
   });
 });
@@ -1045,8 +1057,20 @@ describe("draft room stress definition", () => {
     ]);
   });
 
-  it("passes the tab edge contrast table", () => {
+  it("passes the tab edge contrast table, in each scheme it is painted in", () => {
     expect(tabEdgeViolations(stressBrand)).toEqual([]);
+    expect(tabEdgeViolations(stressBrandDark)).toEqual([]);
+  });
+
+  it("paints the dark scheme over a page whose brand is dark, with the same geometry", () => {
+    const host = BRAND_DEFINITIONS.find((b) => b.id === stressBrandDark.id)!;
+    expect(host.mode).toBe("dark");
+    expect(stressBrandDark.mode).toBe("dark");
+    expect(stressBrandDark.room).toEqual(stressBrand.room);
+    expect(stressBrandDark.shape).toEqual(stressBrand.shape);
+    expect(
+      roomCssViolations(generateBrandCss([stressBrandDark], stressBrand), stressBrandDark)
+    ).toEqual([]);
   });
 
   it("sits at the far edge of every range, with its lowest tab edge at 61 px", () => {

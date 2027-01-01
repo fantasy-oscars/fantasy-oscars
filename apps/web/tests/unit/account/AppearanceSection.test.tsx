@@ -36,11 +36,10 @@ function view(
 
 function renderSection(props: Partial<Parameters<typeof AppearanceSection>[0]> = {}) {
   const handlers = {
-    onModeChange: vi.fn(),
+    onFilterChange: vi.fn(),
     onSelectionChange: vi.fn(),
     onFixedChange: vi.fn(),
     onRandomChange: vi.fn(),
-    onPolicyChange: vi.fn(),
     onRetry: vi.fn()
   };
   render(
@@ -69,12 +68,20 @@ describe("AppearanceSection", () => {
     );
     expect(screen.getByRole("radiogroup", { name: "Mode" })).toBeInTheDocument();
     expect(screen.getByRole("radiogroup", { name: "Theme" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Theme default" })).toBeChecked();
+    expect(screen.getByRole("radio", { name: "Either" })).toBeChecked();
     expect(screen.getByRole("radio", { name: "Random" })).toBeChecked();
-    expect(screen.getByText(APPEARANCE_COPY.modeHelper)).toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Theme default" })).toBeNull();
     expect(screen.getByText(APPEARANCE_COPY.randomHelper)).toBeInTheDocument();
     expect(screen.getByText(APPEARANCE_COPY.discoveryHelper)).toBeInTheDocument();
     expect(screen.queryByRole("radiogroup", { name: "Themes with one mode" })).toBeNull();
+    expect(screen.queryByText(APPEARANCE_COPY.unavailableHelper)).toBeNull();
+  });
+
+  it("disables a filter option that would leave no themes and says why", () => {
+    renderSection({ view: view({ settings: { undiscoveredEnabled: false } }) });
+    expect(screen.getByRole("radio", { name: "Dark" })).toBeDisabled();
+    expect(screen.getByRole("radio", { name: "Light" })).toBeEnabled();
+    expect(screen.getByText(APPEARANCE_COPY.unavailableHelper)).toBeInTheDocument();
   });
 
   it("keeps the status line in the page and announces it politely", () => {
@@ -116,51 +123,17 @@ describe("AppearanceSection", () => {
     expect(screen.getByText(APPEARANCE_COPY.fixedHelper)).toBeInTheDocument();
   });
 
-  it("renders the single-mode control when the view asks for it", () => {
-    const base = view();
-    renderSection({
-      view: {
-        ...base,
-        conflict: {
-          value: "own",
-          options: [
-            { value: "own", label: "Use the theme's own mode" },
-            { value: "exclude", label: "Leave those themes out" }
-          ],
-          helper: APPEARANCE_COPY.conflictHelper
-        }
-      }
-    });
-    expect(
-      screen.getByRole("radiogroup", { name: "Themes with one mode" })
-    ).toBeInTheDocument();
-    expect(screen.getByText(APPEARANCE_COPY.conflictHelper)).toBeInTheDocument();
-  });
-
-  it("explains a single-mode Fixed theme and an unavailable one", () => {
-    renderSection({
-      view: {
-        ...view(),
-        mode: {
-          ...view().mode,
-          note: "Cinema B has one mode, so this setting doesn't change it."
-        }
-      }
-    });
-    expect(
-      screen.getByText("Cinema B has one mode, so this setting doesn't change it.")
-    ).toBeInTheDocument();
-    cleanup();
+  it("explains an unavailable Fixed theme", () => {
     renderSection({ view: view({ fixedUnavailable: true }) });
     expect(screen.getByText(APPEARANCE_COPY.fixedUnavailable)).toBeInTheDocument();
   });
 
   it("the keyboard moves the Mode choice with the arrow keys", async () => {
-    const handlers = renderSection({ view: view({ settings: { mode: "light" } }) });
+    const handlers = renderSection({ view: view({ settings: { filter: "light" } }) });
     await userEvent.tab();
     expect(screen.getByRole("radio", { name: "Light" })).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
-    expect(handlers.onModeChange).toHaveBeenLastCalledWith("dark");
+    expect(handlers.onFilterChange).toHaveBeenLastCalledWith("dark");
   });
 
   it("the Theme control switches to Fixed from the keyboard", async () => {
@@ -205,10 +178,9 @@ describe("AppearanceSection: Random list", () => {
           failure={false}
           vertical={false}
           onRetry={() => {}}
-          onModeChange={() => {}}
+          onFilterChange={() => {}}
           onSelectionChange={() => {}}
           onFixedChange={() => {}}
-          onPolicyChange={() => {}}
           onRandomChange={(value) => {
             const patch = applyRandomListChange(state, value, { enabled });
             if (!patch) return;

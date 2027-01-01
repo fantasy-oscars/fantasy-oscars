@@ -1,6 +1,6 @@
 /**
- * Appearance: each person's theme of the day, their mode, and the stored value
- * rules. Pure: every input is an argument, nothing is read from the environment.
+ * Appearance: each person's theme of the day, their pool filter, and the stored
+ * value rules. Pure: every input is an argument, nothing is read from the environment.
  */
 import {
   BRAND_CATALOG,
@@ -12,11 +12,9 @@ import {
   type ThemeMode
 } from "./brands.js";
 
-export const MODE_PREFERENCES = ["light", "dark", "theme"] as const;
-export type ModePreference = (typeof MODE_PREFERENCES)[number];
-
-export const SINGLE_MODE_POLICIES = ["own", "exclude"] as const;
-export type SingleModePolicy = (typeof SINGLE_MODE_POLICIES)[number];
+/** Which themes are in play, by the base of their primary mode. */
+export const POOL_FILTERS = ["light", "dark", "either"] as const;
+export type PoolFilter = (typeof POOL_FILTERS)[number];
 
 /** What each collection has shown since its round began. */
 export type DrawRounds = { ceremony: BrandId[]; cinema: BrandId[] };
@@ -29,10 +27,9 @@ export type GroupPools = Record<DrawGroup, BrandId[]>;
 
 /** Settings that shape the Random draw. */
 export type DrawSettings = {
-  mode: ModePreference;
+  filter: PoolFilter;
   excluded: readonly BrandId[];
   undiscoveredEnabled: boolean;
-  singleModePolicy: SingleModePolicy;
 };
 
 export type AppearanceSettings = DrawSettings & {
@@ -41,10 +38,9 @@ export type AppearanceSettings = DrawSettings & {
 };
 
 export const DEFAULT_APPEARANCE_SETTINGS: AppearanceSettings = {
-  mode: "theme",
+  filter: "either",
   excluded: [],
   undiscoveredEnabled: true,
-  singleModePolicy: "own",
   fixed: null
 };
 
@@ -97,30 +93,56 @@ function emptyPools(pools: GroupPools): boolean {
   return DRAW_GROUPS.every((group) => pools[group].length === 0);
 }
 
-/**
- * The three draw pools. Known themes are the enabled ones that are discovered
- * (plus the starting theme); selected is known minus the exclusions; fresh is
- * every enabled theme not yet known, when Undiscovered themes is on.
- */
-export function buildGroups(input: {
+/** A theme is light or dark by its primary mode, the only one it renders. */
+export function matchesFilter(
+  entry: Pick<BrandCatalogEntry, "modes">,
+  filter: PoolFilter
+): boolean {
+  return filter === "either" || entry.modes[0].base === filter;
+}
+
+/** The released themes inside the filter, in catalog order. */
+export function filteredEntries(input: {
+  catalog?: readonly BrandCatalogEntry[];
+  enabled?: readonly BrandId[];
+  filter: PoolFilter;
+}): BrandCatalogEntry[] {
+  return enabledEntries(
+    input.catalog ?? BRAND_CATALOG,
+    input.enabled ?? ENABLED_BRAND_IDS
+  ).filter((entry) => matchesFilter(entry, input.filter));
+}
+
+/** The stored Fixed theme while it applies: released and inside the filter. */
+export function fixedInEffect(input: {
+  catalog?: readonly BrandCatalogEntry[];
+  enabled?: readonly BrandId[];
+  settings: Pick<AppearanceSettings, "fixed" | "filter">;
+}): BrandId | null {
+  const { fixed, filter } = input.settings;
+  const entries = filteredEntries({ ...input, filter });
+  return fixed && entries.some((entry) => entry.id === fixed) ? fixed : null;
+}
+
+type PoolInput = {
   catalog?: readonly BrandCatalogEntry[];
   enabled?: readonly BrandId[];
   discovered: readonly BrandId[];
   settings: DrawSettings;
-}): GroupPools {
-  const catalog = input.catalog ?? BRAND_CATALOG;
-  const entries = enabledEntries(catalog, input.enabled ?? ENABLED_BRAND_IDS);
-  const known = knownIds(entries, input.discovered);
+};
+
+/** The pools the settings leave inside the filter; they may all be empty. */
+function poolsInFilter(input: PoolInput): GroupPools {
   const { settings } = input;
+  const entries = filteredEntries({ ...input, filter: settings.filter });
+  const known = knownIds(entries, input.discovered);
 
   const make = (
     selected: ReadonlySet<BrandId>,
-    fresh: ReadonlySet<BrandId>,
-    skipSingleMode: boolean
+    fresh: ReadonlySet<BrandId>
   ): GroupPools => {
-    const usable = entries.filter((entry) => !skipSingleMode || entry.modes.length > 1);
     const ids = (pick: (entry: BrandCatalogEntry) => boolean) =>
-      usable.filter(pick).map((entry) => entry.id);
+      entries.filter(pick).map((entry) => entry.id);
     return {
       cinemaNew: ids((e) => e.collection === "cinema" && fresh.has(e.id)),
       cinemaSeen: ids((e) => e.collection === "cinema" && selected.has(e.id)),
@@ -137,14 +159,41 @@ export function buildGroups(input: {
       : []
   );
 
-  let pools = make(selected, fresh, false);
-  if (settings.mode !== "theme" && settings.singleModePolicy === "exclude") {
-    const withoutSingle = make(selected, fresh, true);
-    if (!emptyPools(withoutSingle)) pools = withoutSingle;
-  }
+  const pools = make(selected, fresh);
   // The floor: nothing selected (a release change emptied every option).
-  if (emptyPools(pools)) pools = make(known, new Set(), false);
-  return pools;
+  return emptyPools(pools) ? make(known, new Set()) : pools;
+}
+
+/**
+ * The three draw pools. Known themes are the enabled ones that are discovered
+ * (plus the starting theme); selected is known minus the exclusions; fresh is
+ * every enabled theme not yet known, when Undiscovered themes is on. All of them
+ * are taken from the themes inside the filter.
+ *
+ * The filter cannot be chosen when it would leave nothing, but stored values can
+ * still end up there (Undiscovered turned off elsewhere, a release change). Then
+ * the filter's undiscovered themes are drawn, and only when no released theme
+ * matches at all is the filter ignored.
+ */
+export function buildGroups(input: PoolInput): GroupPools {
+  const pools = poolsInFilter(input);
+  if (!emptyPools(pools)) return pools;
+  const forced = poolsInFilter({
+    ...input,
+    settings: { ...input.settings, undiscoveredEnabled: true }
+  });
+  if (!emptyPools(forced)) return forced;
+  return poolsInFilter({
+    ...input,
+    settings: { ...input.settings, filter: "either" }
+  });
+}
+
+/** The filter options that would leave an empty pool with these settings. */
+export function emptyPoolFilters(input: PoolInput): PoolFilter[] {
+  return POOL_FILTERS.filter((filter) =>
+    emptyPools(poolsInFilter({ ...input, settings: { ...input.settings, filter } }))
+  );
 }
 
 /**
@@ -157,11 +206,10 @@ export function hasRandomSelection(input: {
   discovered: readonly BrandId[];
   excluded: readonly BrandId[];
   undiscoveredEnabled: boolean;
+  /** Count only the themes inside this filter. */
+  filter?: PoolFilter;
 }): boolean {
-  const entries = enabledEntries(
-    input.catalog ?? BRAND_CATALOG,
-    input.enabled ?? ENABLED_BRAND_IDS
-  );
+  const entries = filteredEntries({ ...input, filter: input.filter ?? "either" });
   const known = knownIds(entries, input.discovered);
   const selected = [...known].some((id) => !input.excluded.includes(id));
   return selected || (input.undiscoveredEnabled && entries.some((e) => !known.has(e.id)));
@@ -280,10 +328,14 @@ export function drawShuffle(input: {
 }): ShuffleResult | null {
   const { identity, day, current, seq } = input;
   const catalog = input.catalog ?? BRAND_CATALOG;
-  const settings: DrawSettings = input.settings.fixed
-    ? { ...input.settings, excluded: [], undiscoveredEnabled: false }
-    : input.settings;
-  const built = buildGroups({ ...input, catalog, settings });
+  const fixed = fixedInEffect(input);
+  // Fixed never widens to undiscovered themes, so it skips buildGroups' fallback.
+  const built = fixed
+    ? poolsInFilter({
+        ...input,
+        settings: { ...input.settings, excluded: [], undiscoveredEnabled: false }
+      })
+    : buildGroups(input);
   const pools: GroupPools = {
     cinemaNew: built.cinemaNew.filter((id) => id !== current),
     cinemaSeen: built.cinemaSeen.filter((id) => id !== current),
@@ -320,13 +372,9 @@ export function drawShuffle(input: {
   return { brand, rounds };
 }
 
-/** `theme` is the primary mode; light or dark pick the first mode on that base. */
-export function resolveMode(
-  preference: ModePreference,
-  entry: Pick<BrandCatalogEntry, "modes">
-): ThemeMode {
-  if (preference === "theme") return entry.modes[0];
-  return entry.modes.find((mode) => mode.base === preference) ?? entry.modes[0];
+/** Every theme renders in its primary mode. */
+export function resolveMode(entry: Pick<BrandCatalogEntry, "modes">): ThemeMode {
+  return entry.modes[0];
 }
 
 export type ResolvedAppearance = {
@@ -339,8 +387,8 @@ export type ResolvedAppearance = {
 };
 
 /**
- * Precedence: shuffle for today, Fixed theme, today's record, a new draw. The
- * mode is then resolved for the resulting theme.
+ * Precedence: shuffle for today, Fixed theme (while inside the filter), today's
+ * record, a new draw. The mode is the resulting theme's primary one.
  */
 export function resolveAppearance(input: {
   identity: string;
@@ -366,7 +414,7 @@ export function resolveAppearance(input: {
     drewNow: boolean
   ): ResolvedAppearance => ({
     brand,
-    mode: resolveMode(settings.mode, entryFor(brand)),
+    mode: resolveMode(entryFor(brand)),
     draw,
     drewNow
   });
@@ -374,9 +422,8 @@ export function resolveAppearance(input: {
   if (input.shuffle && enabled.includes(input.shuffle)) {
     return finish(input.shuffle, null, false);
   }
-  if (settings.fixed && enabled.includes(settings.fixed)) {
-    return finish(settings.fixed, null, false);
-  }
+  const fixed = fixedInEffect({ catalog, enabled, settings });
+  if (fixed) return finish(fixed, null, false);
   if (record && record.day >= input.day && enabled.includes(record.brand)) {
     return finish(record.brand, record, false);
   }
@@ -397,8 +444,6 @@ export type ParsedAppearance = {
   /** Released discoveries as stored (the starting theme is never stored). */
   discovered: BrandId[];
   draw: DailyDraw | null;
-  /** `mode_preference` was NULL, so the legacy light or dark choice may be copied. */
-  modeUnset: boolean;
   /** The stored Fixed theme is not released, so Random applies for now. */
   fixedUnavailable: boolean;
 };
@@ -446,29 +491,24 @@ export function parseAppearance(
   const fixedUnavailable = isBrandId(preference) && !enabled.includes(preference);
   const fixed = isBrandId(preference) && enabled.includes(preference) ? preference : null;
 
+  // The column keeps its name; NULL, absent and unknown values mean Either.
   const mode = stored.mode_preference;
-  const modePreference = (MODE_PREFERENCES as readonly unknown[]).includes(mode)
-    ? (mode as ModePreference)
-    : "theme";
-  const policy = stored.single_mode_policy;
-  const singleModePolicy = (SINGLE_MODE_POLICIES as readonly unknown[]).includes(policy)
-    ? (policy as SingleModePolicy)
-    : "own";
+  const filter = (POOL_FILTERS as readonly unknown[]).includes(mode)
+    ? (mode as PoolFilter)
+    : "either";
 
   return {
     settings: {
       fixed,
-      mode: modePreference,
+      filter,
       excluded: releasedIds(stored.random_excluded_brands, enabled),
       undiscoveredEnabled:
         typeof stored.undiscovered_enabled === "boolean"
           ? stored.undiscovered_enabled
-          : true,
-      singleModePolicy
+          : true
     },
     discovered: releasedIds(stored.discovered_brands, enabled),
     draw: parseDraw(stored.daily_draw, enabled),
-    modeUnset: mode === null || mode === undefined,
     fixedUnavailable
   };
 }

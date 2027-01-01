@@ -36,7 +36,7 @@ const round = (c: Rgba): Rgba => ({
 
 /** One pair in one theme. Throws when an expression cannot be resolved there. */
 export function evaluatePair(pair: RegistryEntry, theme: Theme): PairOutcome {
-  const decls = themeDeclarations(theme.definition, theme.mode);
+  const decls = themeDeclarations(theme.definition);
   const colour = (expr: string, what: string): Rgba | "inherit" => {
     const c = resolveColor(expr, decls);
     if (c === null) throw new Error(`${theme.id}: ${what} ${expr} is not a colour`);
